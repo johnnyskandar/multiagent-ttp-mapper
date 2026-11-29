@@ -1,0 +1,208 @@
+"""Shared agent helpers (AGENTS.md 6.3, 8.2, 10.4, 11.3).
+
+Every agent runs in two steps:
+1. run_tool_agent: a bind_tools loop. We execute the tool calls ourselves so every
+   AIMessage (with or without tool_calls) and every ToolMessage is a real message that
+   the node appends to state.messages (the audit log).
+2. structured_call: with_structured_output(Schema) on the original task plus
+   build_transcript(tool loop messages), returning the parsed Pydantic object.
+
+Every LLM call goes through _invoke, which is wrapped by with_backoff.
+"""
+
+import json
+import logging
+from collections.abc import Sequence
+from typing import Any
+
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
+from pydantic import BaseModel
+from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
+
+from attack_mapper import config
+from attack_mapper.llm import is_transient_error
+
+logger = logging.getLogger(__name__)
+
+MAX_RESULT_CHARS = 6000
+BACKOFF_ATTEMPTS = 3
+
+
+class StructuredOutputError(RuntimeError):
+    """Structured output failed validation twice. Nodes turn this into state.error (11.3)."""
+
+
+def _log_retry(retry_state: Any) -> None:
+    exc = retry_state.outcome.exception() if retry_state.outcome else None
+    logger.warning(
+        "Transient LLM error (attempt %d of %d), retrying: %s: %s",
+        retry_state.attempt_number,
+        BACKOFF_ATTEMPTS,
+        type(exc).__name__,
+        exc,
+    )
+
+
+with_backoff = retry(
+    retry=retry_if_exception(is_transient_error),
+    wait=wait_exponential(multiplier=2, min=2, max=30),
+    stop=stop_after_attempt(BACKOFF_ATTEMPTS),
+    before_sleep=_log_retry,
+    reraise=True,
+)
+"""Decorator: retry rate limits (429), timeouts, connection and 5xx errors, max 3 attempts,
+exponential wait. Any other error is raised at once."""
+
+
+@with_backoff
+def _invoke(runnable: Any, messages: list[BaseMessage]) -> Any:
+    """The single entry point for LLM calls, so every call gets backoff."""
+    return runnable.invoke(messages)
+
+
+def _to_json(value: Any) -> str:
+    if isinstance(value, str):
+        return value
+    try:
+        return json.dumps(value, ensure_ascii=False, default=str)
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def execute_tool_call(call: dict, tools_by_name: dict[str, Any]) -> ToolMessage:
+    """Run one tool call and wrap the result in a ToolMessage. Never raises.
+
+    An unknown tool or a tool that raises becomes {"error": "..."} with status="error",
+    so the model can read the error and react.
+    """
+    name = call.get("name", "")
+    call_id = call.get("id") or ""
+    tool = tools_by_name.get(name)
+    if tool is None:
+        content = {"error": f"unknown tool {name!r}; available: {sorted(tools_by_name)}"}
+        return ToolMessage(content=_to_json(content), tool_call_id=call_id, name=name, status="error")
+    try:
+        result = tool.invoke(call.get("args") or {})
+    except Exception as exc:
+        content = {"error": f"{name} failed: {type(exc).__name__}: {exc}"}
+        return ToolMessage(content=_to_json(content), tool_call_id=call_id, name=name, status="error")
+    status = "error" if isinstance(result, dict) and "error" in result else "success"
+    return ToolMessage(content=_to_json(result), tool_call_id=call_id, name=name, status=status)
+
+
+def run_tool_agent(
+    llm: Any,
+    tools: Sequence[Any],
+    system_prompt: str,
+    user_prompt: str,
+    max_steps: int = 5,
+    agent_name: str | None = None,
+) -> list[BaseMessage]:
+    """Tool loop using llm.bind_tools. Executes tool calls itself, returns every message
+    produced (SystemMessage, HumanMessage, AIMessage with or without tool_calls, ToolMessage).
+
+    One step is one LLM call. The loop ends when the model answers without tool calls.
+    If the model still requests tools at max_steps, those calls are executed (so every
+    tool call has its result) and the loop stops with a warning.
+    """
+    tools_by_name = {t.name: t for t in tools}
+    bound = llm.bind_tools(list(tools))
+    messages: list[BaseMessage] = [
+        SystemMessage(content=system_prompt, name=agent_name),
+        HumanMessage(content=user_prompt, name=agent_name),
+    ]
+    for step in range(1, max_steps + 1):
+        ai = _invoke(bound, messages)
+        if agent_name:
+            ai.name = agent_name
+        messages.append(ai)
+        if not ai.tool_calls:
+            break
+        messages.extend(execute_tool_call(call, tools_by_name) for call in ai.tool_calls)
+        if step == max_steps:
+            logger.warning(
+                "%s: stopped at max_steps=%d while the model still requested tools",
+                agent_name or "agent",
+                max_steps,
+            )
+    return messages
+
+
+def build_transcript(messages: Sequence[BaseMessage], max_result_chars: int = MAX_RESULT_CHARS) -> str:
+    """Plain-text record of the tool calls and results, for the structured step's prompt.
+
+    System and human messages are skipped (the structured step gets the task itself).
+    """
+    lines: list[str] = []
+    for msg in messages:
+        if isinstance(msg, ToolMessage):
+            content = _to_json(msg.content)
+            if len(content) > max_result_chars:
+                content = content[:max_result_chars] + f" ... [truncated {len(content) - max_result_chars} chars]"
+            flag = " ERROR" if getattr(msg, "status", "success") == "error" else ""
+            lines.append(f"Result of {msg.name} (call {msg.tool_call_id}){flag}: {content}")
+        elif isinstance(msg, AIMessage):
+            text = _to_json(msg.content).strip()
+            if text:
+                lines.append(f"Assistant: {text}")
+            for call in msg.tool_calls:
+                lines.append(f"Tool call {call.get('name')} (call {call.get('id')}): {_to_json(call.get('args', {}))}")
+    return "\n".join(lines) if lines else "(no tool calls were made)"
+
+
+def _structured_kwargs(method: str) -> dict:
+    kwargs: dict = {"method": method, "include_raw": True}
+    if method == "json_schema" and config.STRUCTURED_OUTPUT_STRICT:
+        kwargs["strict"] = True
+    return kwargs
+
+
+def structured_call(
+    llm: Any,
+    schema: type[BaseModel],
+    system_prompt: str,
+    user_prompt: str,
+    method: str | None = None,
+    agent_name: str | None = None,
+    log: list[BaseMessage] | None = None,
+) -> BaseModel:
+    """llm.with_structured_output(schema) with one retry on validation error.
+
+    A parsing error, an empty result, or a non-transient API error (for example a
+    rejected JSON schema response) counts as a failed attempt. The retry repeats the
+    prompt with the error appended. A second failure raises StructuredOutputError.
+    If `log` is given, the System, Human and raw AI messages are appended to it so the
+    structured step also shows in the audit log.
+    """
+    method = method or config.STRUCTURED_OUTPUT_METHOD
+    runnable = llm.with_structured_output(schema, **_structured_kwargs(method))
+    system = SystemMessage(content=system_prompt, name=agent_name)
+    prompt = user_prompt
+    error = ""
+    for attempt in (1, 2):
+        if attempt == 2:
+            prompt = (
+                f"{user_prompt}\n\nYour previous output failed validation: {error}\n"
+                f"Return only output that matches the {schema.__name__} schema."
+            )
+        human = HumanMessage(content=prompt, name=agent_name)
+        if log is not None:
+            log.extend([system, human])
+        try:
+            out = _invoke(runnable, [system, human])
+        except Exception as exc:
+            if is_transient_error(exc):
+                raise  # backoff already gave up, not a validation problem
+            error = f"{type(exc).__name__}: {exc}"
+            logger.warning("%s: structured output attempt %d failed: %s", agent_name or "agent", attempt, error)
+            continue
+        raw, parsed, parsing_error = out.get("raw"), out.get("parsed"), out.get("parsing_error")
+        if log is not None and isinstance(raw, AIMessage):
+            if agent_name:
+                raw.name = agent_name
+            log.append(raw)
+        if parsing_error is None and isinstance(parsed, schema):
+            return parsed
+        error = f"{type(parsing_error).__name__}: {parsing_error}" if parsing_error else "no parsed output"
+        logger.warning("%s: structured output attempt %d failed: %s", agent_name or "agent", attempt, error)
+    raise StructuredOutputError(f"{schema.__name__} output failed validation twice. Last error: {error}")

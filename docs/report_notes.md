@@ -1,0 +1,97 @@
+# Report notes
+
+Running notes for the final report: decisions, numbers, failures. Every number here has the command that produced it.
+
+## ATT&CK data (2026-11-29)
+
+Source: MITRE ATT&CK Enterprise STIX 2.1, version **20.1** (index.json modified 2026-11-05), file `enterprise-attack/enterprise-attack-20.1.json` from github.com/mitre-attack/attack-stix-data.
+
+Command: `python -m attack_mapper.rag.stix_loader`
+
+| Count | Value |
+|---|---|
+| attack-pattern objects (all) | 867 |
+| Active techniques (parents) | 227 |
+| Active sub-techniques | 479 |
+| Deprecated or revoked techniques (kept in the offline ID index, flagged) | 161 (149 revoked, 12 deprecated) |
+| Active techniques with detection text | 706 of 706 |
+| Active mitigations (M####) | 44 |
+| `mitigates` pairs (both sides active) | 1477 |
+| `uses` relationships targeting a technique (procedure examples) | 17636 |
+
+### Differences between the real 20.1 data and AGENTS.md section 9.2
+
+- `x_mitre_detection` is gone from attack-pattern objects (0 of 867). Since ATT&CK v18, detection guidance lives in `x-mitre-detection-strategy` objects (708) linked to techniques by `detects` relationships (706, exactly one per active technique). Each strategy lists `x_mitre_analytic_refs` pointing to `x-mitre-analytic` objects (1773) with per-platform descriptions. Our `detection` field is built from those analytic descriptions, formatted `[Platform] text`.
+- 224 of 268 `course-of-action` objects are deprecated legacy mitigations with `T####` ids. Only 44 active `M####` mitigations remain. Deprecated ones are skipped.
+- No `mitigates` or `uses` relationship touches a revoked or deprecated object in 20.1, and no relationship has a dangling reference.
+- Everything else in 9.2 holds: ids in `external_references` (`source_name == "mitre-attack"`), `x_mitre_is_subtechnique` agrees with the dot in the id for all 867, tactics in `kill_chain_phases` (all `kill_chain_name == "mitre-attack"`), technique ids unique.
+- Cleaning: after `clean_stix_text`, no `Citation:`, `](http`, `<code>` or `<br>` remain in any corpus. Backticks (inline code, about 1100 in technique descriptions) and a few `**bold**` markers are left as is, because the 9.4 step 2 function does not strip them.
+
+## Vector index (2026-11-29)
+
+Embedding model: `BAAI/bge-small-en-v1.5` (384 dimensions, max 512 tokens per its `sentence_bert_config.json`), local, CPU, normalized vectors. Chroma persistent at `chroma_db/`, cosine space.
+
+Command: `python -m attack_mapper.rag.build_index` (run twice, identical counts both times, so it is idempotent; about 3 minutes on CPU)
+
+| Count | Value |
+|---|---|
+| Techniques indexed (active only) | 706 |
+| Technique chunks | 859 |
+| Techniques split into more than one chunk (over 512 tokens) | 149 |
+| Mitigation documents (one per mitigates pair) | 1477 |
+| Mitigation documents over the token limit | 0 |
+
+Chunking: every chunk starts with `{id} {name} | Tactics: ... | Platforms: ...`, then description paragraphs and detection lines packed under 512 tokens (counted with the model's own tokenizer).
+Leakage rule: no `uses` sentence is indexed; `tests/test_retrievers.py` checks that 3 random procedure sentences (seed 42) have no verbatim copy and no near-exact match (cosine below 0.95) in the index.
+
+### Retrieval decisions on hand-picked queries (not the eval set)
+
+Rank of the expected technique in `search_techniques` results:
+
+| Query | Expected | Plain query | With bge query instruction |
+|---|---|---|---|
+| Word document with malicious macro | T1566.001 | not in top 10 | not in top 10 |
+| The malware copied itself into the Startup folder so it would run at every login. | T1547.001 | 4 | 1 |
+| The actor dumped credentials from LSASS process memory. | T1003.001 | 2 | 1 |
+| They created a scheduled task to execute the payload every day. | T1053.005 | 2 | 2 |
+| The attackers encrypted files on the victim's systems and demanded a ransom. | T1486 | 1 | 1 |
+| The actor used PowerShell to download and run a script. | T1059.001 | 1 | 1 |
+| Data was exfiltrated to a cloud storage account. | T1567.002 | 1 | 1 |
+
+Decision: use the bge query instruction `Represent this sentence for searching relevant passages: ` on queries only.
+
+Chunk size experiment (same queries, with instruction): 512 tokens (859 chunks) vs 256 (1667 chunks) vs 128 (3850 chunks). All other queries stayed at rank 1 or 2; the macro query ranked not found / 17 / not found, and the AGENTS.md example sentence "The actor emailed staff a Word file containing a malicious macro." ranked 14 / 10 / 29. Decision: keep 512, smaller chunks do not help.
+
+Known limitation: "Word document with malicious macro" (the AGENTS.md 9.4 step 8 example) does not return T1566.001 in the top 5. The query has no email or phishing words, and the top results are Office Template Macros (T1137.001) and Malicious File (T1204.002), which are defensible. "Spearphishing email with a malicious Word document attachment" returns T1566.001 at rank 1. The test is kept as xfail so the limitation stays visible. It matters for the Mapper: it should search with the full behavior sentence and may need a second, reworded query.
+
+## Chat model smoke test (2026-11-30)
+
+Command: `python scripts/smoke_test_models.py` (temperature 0, LLM cache off, 10 trials per step, pace 3.0 s between calls)
+
+(a) = bind_tools call must request retrieve_techniques with a query sharing a content word with the behavior. (b) = with_structured_output(MappingBatch) must parse; two behaviors per trial, top 5 local retrieval candidates each. Methods tried in order json_schema strict, json_schema, function_calling, stopping at the first 10/10.
+
+Reasoning probe:
+- openai/gpt-oss-20b: reasoning_format accepted, no reasoning text in the response
+- openai/gpt-oss-120b: reasoning_format accepted, no reasoning text in the response
+
+| Model | Effort | Step | Method | Pass | Mean latency (s) | Mean tokens | Total tokens | Notes |
+|---|---|---|---|---|---|---|---|---|
+| openai/gpt-oss-20b | low | (a) bind_tools | - | 10/10 | 0.37 | 359 | 3592 | - |
+| openai/gpt-oss-20b | low | (b) structured | json_schema strict | 10/10 | 0.60 | 1165 | 11652 | IDs within candidates 10/10 |
+| openai/gpt-oss-120b | low | (a) bind_tools | - | 10/10 | 0.42 | 367 | 3674 | - |
+| openai/gpt-oss-120b | low | (b) structured | json_schema strict | 10/10 | 0.84 | 1211 | 12112 | IDs within candidates 10/10 |
+
+| Model | Effort | (a)+(b) best | Best method | Reasoning hidden via | Verdict (>= 19/20) |
+|---|---|---|---|---|---|
+| openai/gpt-oss-20b | low | 20/20 | json_schema strict | reasoning_format | PASS |
+| openai/gpt-oss-120b | low | 20/20 | json_schema strict | reasoning_format | PASS |
+
+Total API calls made: 42
+
+Winner (cheapest model at >= 19/20): ('openai/gpt-oss-20b', 'low', 'json_schema strict', 'reasoning_format')
+
+## Decisions Log
+
+| Date | Decision | Evidence |
+|---|---|---|
+| 2026-11-30 | Chat model `openai/gpt-oss-20b` on Groq (`LLM_MODEL`), reasoning effort `low`, reasoning hidden with `reasoning_format="hidden"`, structured output `with_structured_output(method="json_schema", strict=True)`. 20b is the cheaper model and scored 20/20 at the lowest effort; 120b also scored 20/20 but was slower (0.84 s vs 0.60 s per structured call) and costs more. | Chat model smoke test (2026-11-30) above, 42 API calls |

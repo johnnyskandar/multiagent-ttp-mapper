@@ -3,8 +3,11 @@ langgraph==1.2.22
 langchain==1.5.1
 langchain-core==1.8.3
 langchain-groq==1.2.1
+langchain-community==0.4.2
+SQLAlchemy==2.1.9
 langchain-huggingface==1.2.3
 sentence-transformers==6.3.0
+transformers==5.23.0
 pydantic==2.14.3
 chromadb==1.5.9
 python-dotenv==1.2.4

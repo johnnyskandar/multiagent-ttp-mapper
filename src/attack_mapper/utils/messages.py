@@ -41,19 +41,19 @@ def format_message(msg: BaseMessage) -> str:
         return f"{_header('HumanMessage', msg)}\n{content}"
     if isinstance(msg, ToolMessage):
         return (
-            f"[ToolMessage] tool={msg.name} call_id={msg.tool_call_id}"
+            f"[ToolMessage (result of {msg.name})] call_id={msg.tool_call_id}"
             f" status={getattr(msg, 'status', 'success')}\n{content}"
         )
     if isinstance(msg, AIMessage):
         if msg.tool_calls:
-            lines = [_header("AIMessage with tool calls", msg)]
+            lines = [_header("AIMessage (tool call request)", msg)]
             if content:
                 lines.append(content)
             for call in msg.tool_calls:
                 args = json.dumps(call.get("args", {}), ensure_ascii=False, default=str)
-                lines.append(f"  -> call {call.get('name')} id={call.get('id')} args={_truncate(args, 500)}")
+                lines.append(f"  -> tool {call.get('name')} id={call.get('id')} args={_truncate(args, 500)}")
             return "\n".join(lines)
-        return f"{_header('AIMessage', msg)}\n{content}"
+        return f"{_header('AIMessage (response)', msg)}\n{content}"
     return f"[{type(msg).__name__}]\n{content}"
 
 
