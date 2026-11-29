@@ -251,3 +251,6 @@ CLAUDE.md
 
 # Downloaded ATT&CK STIX data (fetched by scripts/fetch_attack_data.py)
 data/attack/
+
+# Personal Claude Code settings (shared settings live in .claude/settings.json)
+.claude/settings.local.json
