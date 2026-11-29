@@ -1,5 +1,25 @@
 # Interfaces and ownership
 
+## Spec deviations (override AGENTS.md)
+
+Where this list and AGENTS.md disagree, this list wins.
+
+- Graph: `route_entry` has a fourth target, `refusal`, and there is a seventh node `refusal_node` (`agents/refusal.py`, deterministic) that ends attack requests politely with `status=ERROR`.
+- `mapper_node(state, config: RunnableConfig)` instead of `mapper_node(state)`, so it can read `force_bad_mapping` from `config["configurable"]`.
+- `run_tool_agent(..., agent_name=None)` and `structured_call(..., method=None, agent_name=None, log=None)` take extra optional arguments beyond AGENTS.md 8.2; the 8.2 calls still work.
+- Provider: Groq `openai/gpt-oss-20b` for chat and local `BAAI/bge-small-en-v1.5` (sentence-transformers, CPU) for embeddings, instead of Gemini or OpenAI.
+- Env vars: `LLM_MODEL` names the chat model and `LLM_REASONING_EFFORT` (default `low`) sets gpt-oss reasoning effort.
+- `LLM_CACHE` defaults to on when unset (SQLite cache in `llm_cache/`); set `LLM_CACHE=0` to disable.
+- `clean_stix_text` lives in `rag/stix_loader.py`, not `tools/attack_index.py`.
+- Detection text comes from `x-mitre-detection-strategy` and `x-mitre-analytic` objects; ATT&CK 20.1 has no `x_mitre_detection` field.
+- Only 44 active `M####` mitigations exist in ATT&CK 20.1; the 224 deprecated `T####` courses of action are skipped.
+- `retrieve_techniques` also returns `detection`; `retrieve_mitigations` also returns `technique_id` and falls back to the parent technique.
+- No `tests/test_data.py`: the AGENTS.md 9.4 step 8 data checks are split into `tests/test_stix_loader.py` and `tests/test_retrievers.py`.
+- `run.py` (`run_report`) is the single entry point for the graph, used by `cli.py`, `demo/` and `eval/`.
+- Live Groq tests are marked `@pytest.mark.llm` and excluded by default; run them with `pytest -m llm`.
+- The Decisions Log lives in `docs/report_notes.md` (AGENTS.md is not committed).
+- Ownership: the Extractor node and `extract_iocs` are owned by P2, not P3.
+
 What exists on `main` after `feat/foundation`, who owns it, and the test that must stay green.
 REAL = implemented and tested. PLACEHOLDER = canned output, owner replaces the body but keeps the signature and returned keys. TODO = file not created yet.
 
@@ -29,7 +49,7 @@ Rule: replacing a node never needs an edit to `graph.py`. Edit only the node fil
 | `agents/common.py` | `build_transcript` | `(messages, max_result_chars=6000) -> str`, input for the structured step | REAL | P1 | `test_common.py` |
 | `agents/common.py` | `structured_call` | `(llm, schema, system_prompt, user_prompt, method=None, agent_name=None, log=None) -> BaseModel`; strict `json_schema`, one retry with the error appended, then raises `StructuredOutputError` (nodes set `state.error`) | REAL | P1 | `test_common.py`, `test_common_llm.py` |
 | `agents/common.py` | `with_backoff` | tenacity decorator: transient errors only, 3 attempts, exponential wait 2 to 30 s; every LLM call goes through it | REAL | P1 | `test_common.py` |
-| `agents/extractor.py` | `extractor_node` | `(state) -> {"behaviors", "iocs", "messages"}` | PLACEHOLDER | P3 | `test_routing.py`, `test_run.py` |
+| `agents/extractor.py` | `extractor_node` | `(state) -> {"behaviors", "iocs", "messages"}` | PLACEHOLDER | P2 | `test_routing.py`, `test_run.py` |
 | `agents/mapper.py` | `mapper_node` | `(state, config: RunnableConfig) -> {"proposals", "messages"}`; read the demo flag with `force_bad_mapping_enabled(config)` | PLACEHOLDER | P1 | `test_routing.py`, `test_run.py` |
 | `agents/validator.py` | `validator_node` | `(state) -> {"accepted_mappings", "rejections", "retry_count", "messages"}` | PLACEHOLDER | P3 | `test_routing.py`, `test_run.py` |
 | `agents/advisor.py` | `advisor_node` | `(state) -> {"final_report", "status", "messages"}` | PLACEHOLDER | P2 | `test_routing.py`, `test_run.py` |
@@ -47,7 +67,7 @@ Rule: replacing a node never needs an edit to `graph.py`. Edit only the node fil
 | `rag/retrievers.py` | `retrieve_techniques` (tool) | `(query: str, k: int = 8) -> list[dict] \| {"error"}`: `id, name, tactics, snippet, detection, score` | REAL | P2 | `test_retrievers.py` |
 | `rag/retrievers.py` | `retrieve_mitigations` (tool) | `(technique_id: str, k: int = 3) -> list[dict] \| {"error"}`: `mitigation_id, name, how_it_applies, technique_id` | REAL | P2 | `test_retrievers.py` |
 | `rag/retrievers.py` | `search_techniques`, `search_mitigations` | same arguments, plain functions (for baselines and eval, may raise) | REAL | P2 | `test_retrievers.py` |
-| `tools/iocs.py` | `extract_iocs` | `(text: str) -> dict[str, list[str]]` | TODO (T1.7) | P3 | add to `test_tools.py` |
+| `tools/iocs.py` | `extract_iocs` | `(text: str) -> dict[str, list[str]]` | TODO (T1.7) | P2 | add to `test_tools.py` |
 | `tools/attack_index.py` | offline ID index | build from `stix_loader.build_technique_records` (keeps deprecated, has `revoked_by` for suggestions) | TODO (T0.4) | P3 | add to `test_tools.py` |
 | `tools/validate.py` | `validate_technique_id` | `(technique_id: str) -> dict` | TODO (T1.7) | P3 | add to `test_tools.py` |
 | `tools/quote.py` | `make_quote_checker` | `(report_text: str) -> check_evidence_quote(quote: str) -> dict` | TODO (T1.7) | P3 | add to `test_tools.py` |
