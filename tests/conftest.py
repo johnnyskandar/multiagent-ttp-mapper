@@ -7,7 +7,15 @@ import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
 
-from attack_mapper.state import Behavior, ExtractionResult, FinalReport, Mapping, MappingBatch, ReportEntry
+from attack_mapper.state import (
+    Behavior,
+    ExtractionResult,
+    FinalReport,
+    FollowupAnswer,
+    Mapping,
+    MappingBatch,
+    ReportEntry,
+)
 
 _REPORT = re.compile(r"<report>\n(.*?)\n</report>", re.DOTALL)
 
@@ -216,6 +224,50 @@ class FakeAdvisorLLM:
         return _FakeAdvisorStructuredStep()
 
 
+# Follow-up fakes ---------------------------------------------------------------
+
+_QUESTION = re.compile(r"<question>\n(.*?)\n</question>", re.DOTALL)
+_REPORT_ID_LINE = re.compile(r"^(T\d{4}(?:\.\d{3})?) ", re.MULTILINE)
+_HISTORY_Q = re.compile(r"^Q: ", re.MULTILINE)
+
+# Prompts the fake Follow-up model received in the current test, newest last.
+FOLLOWUP_PROMPTS: list[str] = []
+
+
+class _FakeFollowupToolStep:
+    def invoke(self, messages):
+        if isinstance(messages[-1], ToolMessage):
+            return AIMessage(content="Looked it up.")
+        prompt = [m for m in messages if isinstance(m, HumanMessage)][-1].content
+        FOLLOWUP_PROMPTS.append(prompt)
+        question = _QUESTION.search(prompt).group(1)
+        call = {"name": "retrieve_techniques", "args": {"query": question}, "id": "fake-f1", "type": "tool_call"}
+        return AIMessage(content="", tool_calls=[call])
+
+
+class _FakeFollowupStructuredStep:
+    def invoke(self, messages):
+        # The answer echoes the question and names the report IDs and the history it was given.
+        prompt = [m for m in messages if isinstance(m, HumanMessage)][-1].content
+        question = _QUESTION.search(prompt).group(1)
+        report = prompt.split("</report>")[0]
+        ids = list(dict.fromkeys(_REPORT_ID_LINE.findall(report)))
+        earlier = len(_HISTORY_Q.findall(prompt))
+        text = f"Answer to '{question}': the report lists {', '.join(ids) or 'no techniques'}. Earlier questions seen: {earlier}."
+        parsed = FollowupAnswer(answer=text, cited_technique_ids=ids)
+        return {"raw": AIMessage(content=parsed.model_dump_json()), "parsed": parsed, "parsing_error": None}
+
+
+class FakeFollowupLLM:
+    """Offline stand-in for the chat model used by the Follow-up agent."""
+
+    def bind_tools(self, tools):
+        return _FakeFollowupToolStep()
+
+    def with_structured_output(self, schema, **kwargs):
+        return _FakeFollowupStructuredStep()
+
+
 @pytest.fixture(autouse=True)
 def offline_agents(request, monkeypatch):
     """Graph tests run offline unless marked llm. Only the agent modules' own references are
@@ -228,3 +280,7 @@ def offline_agents(request, monkeypatch):
     monkeypatch.setattr("attack_mapper.agents.advisor.get_llm", lambda *a, **k: FakeAdvisorLLM())
     monkeypatch.setattr("attack_mapper.agents.advisor.retrieve_mitigations", fake_retrieve_mitigations)
     monkeypatch.setattr("attack_mapper.agents.advisor.retrieve_techniques", fake_retrieve_techniques)
+    FOLLOWUP_PROMPTS.clear()
+    monkeypatch.setattr("attack_mapper.agents.followup.get_llm", lambda *a, **k: FakeFollowupLLM())
+    monkeypatch.setattr("attack_mapper.agents.followup.retrieve_techniques", fake_retrieve_techniques)
+    monkeypatch.setattr("attack_mapper.agents.followup.retrieve_mitigations", fake_retrieve_mitigations)

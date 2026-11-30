@@ -119,7 +119,7 @@ def test_stub_graph_end_to_end_with_thread_and_followup():
     assert values["report_text"] == REPORT
     assert values["follow_up_question"] is None
     assert "What mitigations apply?" in values["followup_answer"].answer
-    assert len(values["messages"]) == first_run_count + 1
+    assert len(values["messages"]) > first_run_count and {m.name for m in values["messages"][first_run_count:]} <= {"followup", "retrieve_techniques", "retrieve_mitigations"}
     assert values["messages"][-1].name == "followup"
 
 
