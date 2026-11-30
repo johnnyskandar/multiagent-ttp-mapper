@@ -7,7 +7,7 @@ import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
 
-from attack_mapper.state import Behavior, ExtractionResult, Mapping, MappingBatch
+from attack_mapper.state import Behavior, ExtractionResult, FinalReport, Mapping, MappingBatch, ReportEntry
 
 _REPORT = re.compile(r"<report>\n(.*?)\n</report>", re.DOTALL)
 
@@ -63,11 +63,11 @@ def fixture_search(query: str, k: int = 8) -> list[dict]:
     words = set(re.findall(r"[a-z0-9]+", query.lower()))
     scored = []
     for tid, name, tactics, keywords in FIXTURE_TECHNIQUES:
-        overlap = len(words & keywords)
+        overlap = len(words & keywords) + (tid.lower() in query.lower())
         if overlap:
             scored.append({
                 "id": tid, "name": name, "tactics": tactics, "snippet": f"{name} fixture text",
-                "detection": "", "score": round(overlap / len(keywords), 4),
+                "detection": f"Monitor for {name.lower()} activity.", "score": round(min(1.0, overlap / len(keywords)), 4),
             })
     return sorted(scored, key=lambda r: r["score"], reverse=True)[:k]
 
@@ -135,6 +135,87 @@ class FakeMapperLLM:
         return _FakeMapperStructuredStep()
 
 
+# Advisor fakes -----------------------------------------------------------------
+
+# Real ATT&CK mitigation IDs and names for the fixture techniques; T1566 is the parent fallback.
+FIXTURE_MITIGATIONS = {
+    "T1566.001": [("M1049", "Antivirus/Antimalware"), ("M1031", "Network Intrusion Prevention"), ("M1017", "User Training")],
+    "T1566": [("M1054", "Software Configuration"), ("M1017", "User Training")],
+    "T1053.005": [("M1047", "Audit"), ("M1028", "Operating System Configuration"), ("M1026", "Privileged Account Management")],
+    "T1105": [("M1031", "Network Intrusion Prevention")],
+    "T1204.002": [("M1038", "Execution Prevention"), ("M1017", "User Training")],
+}
+
+
+def fixture_mitigations(technique_id: str, k: int = 3) -> list[dict]:
+    tid = technique_id.strip().upper()
+    for candidate in dict.fromkeys([tid, tid.split(".")[0]]):
+        if candidate in FIXTURE_MITIGATIONS:
+            return [
+                {"mitigation_id": mid, "name": name, "how_it_applies": f"Apply {name.lower()} against {candidate}. " * 20,
+                 "technique_id": candidate}
+                for mid, name in FIXTURE_MITIGATIONS[candidate][:k]
+            ]
+    return []
+
+
+@tool("retrieve_mitigations")
+def fake_retrieve_mitigations(technique_id: str, k: int = 3) -> list[dict]:
+    """Offline stand-in for rag.retrievers.retrieve_mitigations."""
+    return fixture_mitigations(technique_id, k)
+
+
+_MAPPING_LINE = re.compile(r'^\[(\d+)\] (\S+) (.+?) \| quote: "(.*)"$', re.MULTILINE)
+_DETECTION_LINE = re.compile(r"^\s+Detection: (.*)$", re.MULTILINE)
+_MITIGATION_CALL = re.compile(r"^Tool call retrieve_mitigations \(call (\S+)\): (.+)$", re.MULTILINE)
+_MITIGATION_RESULT = re.compile(r"^Result of retrieve_mitigations \(call (\S+)\)(?: ERROR)?: (.+)$", re.MULTILINE)
+
+
+class _FakeAdvisorToolStep:
+    def invoke(self, messages):
+        if isinstance(messages[-1], ToolMessage):
+            return AIMessage(content="Mitigations retrieved.")
+        prompt = [m for m in messages if isinstance(m, HumanMessage)][-1].content
+        ids = list(dict.fromkeys(tid for _, tid, _, _ in _MAPPING_LINE.findall(prompt)))
+        calls = [
+            {"name": "retrieve_mitigations", "args": {"technique_id": tid}, "id": f"fake-m{i}", "type": "tool_call"}
+            for i, tid in enumerate(ids)
+        ]
+        return AIMessage(content="", tool_calls=calls)
+
+
+class _FakeAdvisorStructuredStep:
+    def invoke(self, messages):
+        # Builds entries from the listed mappings and the retrieved mitigations in the prompt.
+        prompt = [m for m in messages if isinstance(m, HumanMessage)][-1].content
+        call_to_id = {cid: json.loads(args)["technique_id"] for cid, args in _MITIGATION_CALL.findall(prompt)}
+        mitigations: dict[str, list[str]] = {}
+        for cid, payload in _MITIGATION_RESULT.findall(prompt):
+            results = json.loads(payload)
+            if isinstance(results, list):
+                mitigations[call_to_id[cid]] = [f"{r['mitigation_id']} {r['name']}: {r['how_it_applies']}" for r in results]
+        detections = _DETECTION_LINE.findall(prompt)
+        entries = []
+        for (n, tid, name, quote), detection in zip(_MAPPING_LINE.findall(prompt), detections):
+            entries.append(ReportEntry(
+                technique_id=tid, technique_name=name, evidence_quote=quote, confidence=0.5,
+                mitigations=mitigations.get(tid, []),
+                detection_hint=None if detection.startswith("(none") else detection,
+            ))
+        parsed = FinalReport(entries=entries, summary=f"{len(entries)} technique(s) observed; apply the listed mitigations.")
+        return {"raw": AIMessage(content=parsed.model_dump_json()), "parsed": parsed, "parsing_error": None}
+
+
+class FakeAdvisorLLM:
+    """Offline stand-in for the chat model used by the Advisor."""
+
+    def bind_tools(self, tools):
+        return _FakeAdvisorToolStep()
+
+    def with_structured_output(self, schema, **kwargs):
+        return _FakeAdvisorStructuredStep()
+
+
 @pytest.fixture(autouse=True)
 def offline_agents(request, monkeypatch):
     """Graph tests run offline unless marked llm. Only the agent modules' own references are
@@ -144,3 +225,6 @@ def offline_agents(request, monkeypatch):
     monkeypatch.setattr("attack_mapper.agents.extractor.get_llm", lambda *a, **k: FakeExtractorLLM())
     monkeypatch.setattr("attack_mapper.agents.mapper.get_llm", lambda *a, **k: FakeMapperLLM())
     monkeypatch.setattr("attack_mapper.agents.mapper.retrieve_techniques", fake_retrieve_techniques)
+    monkeypatch.setattr("attack_mapper.agents.advisor.get_llm", lambda *a, **k: FakeAdvisorLLM())
+    monkeypatch.setattr("attack_mapper.agents.advisor.retrieve_mitigations", fake_retrieve_mitigations)
+    monkeypatch.setattr("attack_mapper.agents.advisor.retrieve_techniques", fake_retrieve_techniques)
