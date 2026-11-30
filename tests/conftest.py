@@ -1,11 +1,13 @@
 """Shared test fixtures. The fake LLM here exists only for offline tests; src/ never uses it."""
 
+import json
 import re
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.tools import tool
 
-from attack_mapper.state import Behavior, ExtractionResult
+from attack_mapper.state import Behavior, ExtractionResult, Mapping, MappingBatch
 
 _REPORT = re.compile(r"<report>\n(.*?)\n</report>", re.DOTALL)
 
@@ -43,9 +45,102 @@ class FakeExtractorLLM:
         return _FakeStructuredStep()
 
 
+# Mapper fakes ------------------------------------------------------------------
+
+# A few real ATT&CK techniques with keywords, standing in for the Chroma index offline.
+FIXTURE_TECHNIQUES = [
+    ("T1566.001", "Spearphishing Attachment", ["initial-access"], {"email", "emailed", "attachment", "word", "file", "macro", "phishing"}),
+    ("T1204.002", "Malicious File", ["execution"], {"file", "macro", "opened", "user"}),
+    ("T1105", "Ingress Tool Transfer", ["command-and-control"], {"download", "downloaded", "loader", "tool"}),
+    ("T1053.005", "Scheduled Task", ["execution", "persistence", "privilege-escalation"], {"scheduled", "task"}),
+    ("T1003.001", "LSASS Memory", ["credential-access"], {"lsass", "credentials", "dumped", "memory"}),
+    ("T1486", "Data Encrypted for Impact", ["impact"], {"encrypted", "ransom", "files"}),
+]
+
+
+def fixture_search(query: str, k: int = 8) -> list[dict]:
+    """Keyword overlap search over FIXTURE_TECHNIQUES, best first."""
+    words = set(re.findall(r"[a-z0-9]+", query.lower()))
+    scored = []
+    for tid, name, tactics, keywords in FIXTURE_TECHNIQUES:
+        overlap = len(words & keywords)
+        if overlap:
+            scored.append({
+                "id": tid, "name": name, "tactics": tactics, "snippet": f"{name} fixture text",
+                "detection": "", "score": round(overlap / len(keywords), 4),
+            })
+    return sorted(scored, key=lambda r: r["score"], reverse=True)[:k]
+
+
+@tool("retrieve_techniques")
+def fake_retrieve_techniques(query: str, k: int = 8) -> list[dict]:
+    """Offline stand-in for rag.retrievers.retrieve_techniques."""
+    return fixture_search(query, k)
+
+
+_BEHAVIOR_LINE = re.compile(r"^\[(\d+)\] (.+)$", re.MULTILINE)
+_REJECTED_LINE = re.compile(r"^\s+Rejected earlier: (\S+) ", re.MULTILINE)
+_CALL_LINE = re.compile(r"^Tool call retrieve_techniques \(call (\S+)\): (.+)$", re.MULTILINE)
+_RESULT_LINE = re.compile(r"^Result of retrieve_techniques \(call (\S+)\)(?: ERROR)?: (.+)$", re.MULTILINE)
+
+
+def behaviors_from(messages) -> dict[int, str]:
+    human = [m for m in messages if isinstance(m, HumanMessage)][-1]
+    return {int(i): s for i, s in _BEHAVIOR_LINE.findall(human.content)}
+
+
+class _FakeMapperToolStep:
+    def invoke(self, messages):
+        if isinstance(messages[-1], ToolMessage):
+            return AIMessage(content="Searched every behavior.")
+        calls = [
+            {"name": "retrieve_techniques", "args": {"behavior_index": i, "query": s}, "id": f"fake-{i}", "type": "tool_call"}
+            for i, s in behaviors_from(messages).items()
+        ]
+        return AIMessage(content="", tool_calls=calls)
+
+
+class _FakeMapperStructuredStep:
+    def invoke(self, messages):
+        # Picks the best retrieved ID per behavior that was not rejected before.
+        prompt = [m for m in messages if isinstance(m, HumanMessage)][-1].content
+        rejected = set(_REJECTED_LINE.findall(prompt))
+        call_to_index = {cid: json.loads(args)["behavior_index"] for cid, args in _CALL_LINE.findall(prompt)}
+        sentences = behaviors_from(messages)
+        mappings, unmapped = [], []
+        for cid, payload in _RESULT_LINE.findall(prompt):
+            index = call_to_index.get(cid)
+            results = json.loads(payload)
+            pick = next((r for r in results if r["id"] not in rejected), None) if isinstance(results, list) else None
+            if index is None:
+                continue
+            if pick is None:
+                unmapped.append(index)
+                continue
+            mappings.append(Mapping(
+                behavior_index=index, technique_id=pick["id"], technique_name=pick["name"],
+                evidence_quote=sentences[index], confidence=min(1.0, pick["score"]), reasoning="best retrieved match",
+            ))
+        parsed = MappingBatch(mappings=mappings, unmapped_indices=unmapped)
+        return {"raw": AIMessage(content=parsed.model_dump_json()), "parsed": parsed, "parsing_error": None}
+
+
+class FakeMapperLLM:
+    """Offline stand-in for the chat model used by the Mapper."""
+
+    def bind_tools(self, tools):
+        return _FakeMapperToolStep()
+
+    def with_structured_output(self, schema, **kwargs):
+        return _FakeMapperStructuredStep()
+
+
 @pytest.fixture(autouse=True)
-def offline_extractor_llm(request, monkeypatch):
-    """Graph tests run offline: the Extractor gets the fake model unless the test is marked llm."""
+def offline_agents(request, monkeypatch):
+    """Graph tests run offline unless marked llm. Only the agent modules' own references are
+    patched; rag.retrievers itself stays real for test_retrievers.py."""
     if "llm" in request.keywords:
         return
     monkeypatch.setattr("attack_mapper.agents.extractor.get_llm", lambda *a, **k: FakeExtractorLLM())
+    monkeypatch.setattr("attack_mapper.agents.mapper.get_llm", lambda *a, **k: FakeMapperLLM())
+    monkeypatch.setattr("attack_mapper.agents.mapper.retrieve_techniques", fake_retrieve_techniques)
