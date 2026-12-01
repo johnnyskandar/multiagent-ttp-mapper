@@ -25,33 +25,93 @@ from attack_mapper.llm import is_transient_error
 logger = logging.getLogger(__name__)
 
 MAX_RESULT_CHARS = 6000
-BACKOFF_ATTEMPTS = 3
+BACKOFF_ATTEMPTS = config.LLM_BACKOFF_ATTEMPTS
 
 
 class StructuredOutputError(RuntimeError):
     """Structured output failed validation twice. Nodes turn this into state.error (11.3)."""
 
 
+class RateLimitWaitTooLong(RuntimeError):
+    """The provider asked for a longer wait than LLM_BACKOFF_MAX_WAIT, so the call is not retried.
+
+    status_code 429 makes is_transient_error true, so structured_call passes it straight up
+    instead of counting it as a failed validation attempt.
+    """
+
+    status_code = 429
+
+    def __init__(self, wait_seconds: float, max_wait: float):
+        self.wait_seconds = wait_seconds
+        super().__init__(
+            f"Groq rate limit needs about {wait_seconds:.0f} seconds before the next call, more than "
+            f"LLM_BACKOFF_MAX_WAIT={max_wait:g} s. This is likely the daily token limit; try again later."
+        )
+
+
+def retry_after_seconds(exc: BaseException | None) -> float | None:
+    """Seconds from the response's retry-after-ms or retry-after header, or None if absent or not a number."""
+    headers = getattr(getattr(exc, "response", None), "headers", None)
+    if headers is None:
+        return None
+    for name, scale in (("retry-after-ms", 1000.0), ("retry-after", 1.0)):
+        value = headers.get(name)
+        if value is None:
+            continue
+        try:
+            seconds = float(value) / scale
+        except (TypeError, ValueError):
+            continue  # an HTTP date or junk: fall back to exponential wait
+        if seconds >= 0:
+            return seconds
+    return None
+
+
+def _should_retry(exc: BaseException) -> bool:
+    if not is_transient_error(exc) or isinstance(exc, RateLimitWaitTooLong):
+        return False
+    wait = retry_after_seconds(exc)
+    if wait is not None and wait > config.LLM_BACKOFF_MAX_WAIT:
+        # Raised from the retry check so tenacity stops at once with this clearer error.
+        raise RateLimitWaitTooLong(wait, config.LLM_BACKOFF_MAX_WAIT) from exc
+    return True
+
+
+_exponential_wait = wait_exponential(multiplier=2, min=2, max=config.LLM_BACKOFF_MAX_WAIT)
+
+
+def _wait(retry_state: Any) -> float:
+    """Retry-After when the provider sent one (already capped by _should_retry), else exponential."""
+    exc = retry_state.outcome.exception() if retry_state.outcome else None
+    wait = retry_after_seconds(exc)
+    return wait if wait is not None else _exponential_wait(retry_state)
+
+
 def _log_retry(retry_state: Any) -> None:
     exc = retry_state.outcome.exception() if retry_state.outcome else None
+    source = "Retry-After" if retry_after_seconds(exc) is not None else "backoff"
     logger.warning(
-        "Transient LLM error (attempt %d of %d), retrying: %s: %s",
+        "Transient LLM error (attempt %d of %d), retrying in %.1f s (%s): %s: %s",
         retry_state.attempt_number,
         BACKOFF_ATTEMPTS,
+        retry_state.next_action.sleep if retry_state.next_action else 0.0,
+        source,
         type(exc).__name__,
         exc,
     )
 
 
 with_backoff = retry(
-    retry=retry_if_exception(is_transient_error),
-    wait=wait_exponential(multiplier=2, min=2, max=30),
+    retry=retry_if_exception(_should_retry),
+    wait=_wait,
     stop=stop_after_attempt(BACKOFF_ATTEMPTS),
     before_sleep=_log_retry,
     reraise=True,
 )
-"""Decorator: retry rate limits (429), timeouts, connection and 5xx errors, max 3 attempts,
-exponential wait. Any other error is raised at once."""
+"""Decorator: retry rate limits (429), timeouts, connection and 5xx errors up to
+LLM_BACKOFF_ATTEMPTS attempts (default 6). Waits for the provider's Retry-After when given,
+else exponentially from 2 s up to LLM_BACKOFF_MAX_WAIT (default 60 s). A Retry-After longer
+than LLM_BACKOFF_MAX_WAIT raises RateLimitWaitTooLong at once. Any other error is raised at once."""
 
 
 @with_backoff

@@ -49,6 +49,10 @@ STRUCTURED_OUTPUT_STRICT: bool = True
 MAX_REPORT_CHARS: int = _env_int("MAX_REPORT_CHARS", 20000)
 MIN_REPORT_CHARS: int = 50
 MAX_RETRIES: int = 2
+# agents/common.with_backoff: attempts per LLM call and longest single wait in seconds.
+# A Retry-After longer than the max wait is not retried (likely the daily limit).
+LLM_BACKOFF_ATTEMPTS: int = _env_int("LLM_BACKOFF_ATTEMPTS", 6)
+LLM_BACKOFF_MAX_WAIT: int = _env_int("LLM_BACKOFF_MAX_WAIT", 60)
 
 # Paths
 DATA_DIR: Path = PROJECT_ROOT / "data"

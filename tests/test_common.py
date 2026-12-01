@@ -2,6 +2,7 @@
 
 import json
 import logging
+from types import SimpleNamespace
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -9,6 +10,7 @@ from langchain_core.tools import tool
 from pydantic import ValidationError
 from tenacity import wait_none
 
+from attack_mapper import config
 from attack_mapper.agents import common
 from attack_mapper.agents.common import (
     StructuredOutputError,
@@ -228,10 +230,11 @@ def test_structured_call_raises_after_two_failures():
 
 def test_structured_call_does_not_retry_transient_errors_itself(monkeypatch):
     monkeypatch.setattr(common, "_invoke", common._invoke.retry_with(wait=wait_none()))
-    llm = StubLLM(structured_outputs=[Transient("429"), Transient("429"), Transient("429")])
+    attempts = config.LLM_BACKOFF_ATTEMPTS
+    llm = StubLLM(structured_outputs=[Transient("429")] * attempts)
     with pytest.raises(Transient):
         structured_call(llm, MappingBatch, "sys", "task")
-    assert len(llm.structured.inputs) == 3  # all three are backoff attempts, no validation retry
+    assert len(llm.structured.inputs) == attempts  # all are backoff attempts, no validation retry
 
 
 # with_backoff and is_transient_error
@@ -254,11 +257,74 @@ def test_backoff_retries_rate_limit_then_succeeds():
     assert fn() == "ok" and len(calls) == 3
 
 
-def test_backoff_gives_up_after_three_attempts():
-    fn, calls = _flaky([Transient(), Transient(), Transient(), Transient()])
+def test_backoff_defaults():
+    assert config.LLM_BACKOFF_ATTEMPTS == 6 and config.LLM_BACKOFF_MAX_WAIT == 60
+    assert common.BACKOFF_ATTEMPTS == config.LLM_BACKOFF_ATTEMPTS
+
+
+def test_backoff_gives_up_after_configured_attempts():
+    fn, calls = _flaky([Transient() for _ in range(config.LLM_BACKOFF_ATTEMPTS + 1)])
     with pytest.raises(Transient):
         fn()
-    assert len(calls) == 3
+    assert len(calls) == config.LLM_BACKOFF_ATTEMPTS
+
+
+class Limited(Exception):
+    """A 429 that carries response headers, like groq.RateLimitError."""
+
+    status_code = 429
+
+    def __init__(self, headers: dict):
+        super().__init__("rate limited")
+        self.response = SimpleNamespace(headers=headers)
+
+
+def _recorded(failures: list[Exception]):
+    """with_backoff with tenacity's sleep replaced by a recorder, so no real waiting happens."""
+    calls, waits = [], []
+
+    def fn():
+        calls.append(1)
+        if failures:
+            raise failures.pop(0)
+        return "ok"
+
+    return with_backoff(fn).retry_with(sleep=waits.append), calls, waits
+
+
+@pytest.mark.parametrize(
+    ("headers", "expected"),
+    [({"retry-after": "7"}, 7.0), ({"retry-after": "2.5"}, 2.5), ({"retry-after-ms": "1500"}, 1.5), ({"retry-after": "60"}, 60.0)],
+)
+def test_backoff_waits_for_retry_after(headers, expected):
+    fn, calls, waits = _recorded([Limited(headers)])
+    assert fn() == "ok"
+    assert len(calls) == 2 and waits == [expected]
+
+
+@pytest.mark.parametrize("headers", [{}, {"retry-after": "Wed, 21 Oct 2026 07:28:00 GMT"}, {"retry-after": "soon"}])
+def test_backoff_without_usable_retry_after_uses_exponential_wait(headers):
+    fn, calls, waits = _recorded([Limited(headers), Limited(headers), Limited(headers)])
+    assert fn() == "ok"
+    assert len(waits) == 3
+    assert all(2 <= w <= config.LLM_BACKOFF_MAX_WAIT for w in waits)
+
+
+def test_retry_after_longer_than_max_wait_raises_at_once():
+    fn, calls, waits = _recorded([Limited({"retry-after": "1200"})])
+    with pytest.raises(common.RateLimitWaitTooLong) as info:
+        fn()
+    assert len(calls) == 1 and waits == []
+    message = str(info.value)
+    assert "about 1200 seconds" in message and "daily" in message
+    assert isinstance(info.value.__cause__, Limited)
+
+
+def test_structured_call_passes_wait_too_long_straight_up():
+    llm = StubLLM(structured_outputs=[Limited({"retry-after": "1200"})])
+    with pytest.raises(common.RateLimitWaitTooLong):
+        structured_call(llm, MappingBatch, "sys", "task")
+    assert len(llm.structured.inputs) == 1  # not counted as a failed validation attempt
 
 
 def test_backoff_does_not_retry_other_errors():
