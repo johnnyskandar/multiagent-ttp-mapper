@@ -20,7 +20,7 @@ from attack_mapper.agents.followup import (
     turn_messages,
 )
 from attack_mapper.run import run_report
-from attack_mapper.state import AgentState, FinalReport, FollowupAnswer, ReportEntry
+from attack_mapper.state import AgentState, Behavior, FinalReport, FollowupAnswer, ReportEntry, Status
 
 REPORT = FinalReport(
     entries=[
@@ -78,8 +78,9 @@ def _earlier_turns(n: int) -> list:
 def test_answer_uses_the_earlier_report():
     state = AgentState(final_report=REPORT, follow_up_question="What mitigations apply?", messages=[ADVISOR_DONE])
     out = followup_node(state)
-    assert set(out) == {"followup_answer", "follow_up_question", "messages"}
+    assert set(out) == {"followup_answer", "follow_up_question", "status", "messages"}
     assert out["follow_up_question"] is None
+    assert out["status"] is Status.COMPLETE
     answer = out["followup_answer"]
     assert "What mitigations apply?" in answer.answer
     assert answer.cited_technique_ids == ["T1566.001", "T1053.005"]
@@ -100,6 +101,12 @@ def test_history_trimmed_to_last_6_messages_in_prompt_while_state_keeps_all():
     assert "question 0" not in prompt and "question 1" not in prompt
     assert len(state.messages) == 11  # nothing removed from state
     assert "Earlier questions seen: 3" in out["followup_answer"].answer
+
+
+def test_status_recomputed_from_report_with_unmapped_behaviors():
+    report = REPORT.model_copy(update={"unmapped_behaviors": [Behavior(index=2, sentence="x")]})
+    out = followup_node(AgentState(final_report=report, follow_up_question="Q?", status=Status.ERROR, messages=[ADVISOR_DONE]))
+    assert out["status"] is Status.COMPLETE_WITH_UNMAPPED
 
 
 def test_history_ignores_turns_from_an_older_report_on_the_same_thread():
@@ -174,7 +181,7 @@ def test_structured_output_failure_sets_error(monkeypatch):
     _use(monkeypatch, llm)
     out = followup_node(AgentState(final_report=REPORT, follow_up_question="Q?", messages=[ADVISOR_DONE]))
     assert out["followup_answer"] is None and out["follow_up_question"] is None
-    assert out["error"].startswith("followup:")
+    assert out["error"].startswith("followup:") and out["status"] is Status.ERROR
 
 
 def test_prompt_keeps_untrusted_data_rule_last():

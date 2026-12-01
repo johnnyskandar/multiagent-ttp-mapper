@@ -19,6 +19,7 @@ Where this list and AGENTS.md disagree, this list wins.
 - Live Groq tests are marked `@pytest.mark.llm` and excluded by default; run them with `pytest -m llm`.
 - The Decisions Log lives in `docs/report_notes.md` (AGENTS.md is not committed).
 - Ownership: the Extractor node and `extract_iocs` are owned by P2, not P3.
+- `followup_node` also returns `status`: ERROR when the follow-up fails, otherwise COMPLETE or COMPLETE_WITH_UNMAPPED recomputed from `final_report`, because `run_report` resets `error` but not `status` for each follow-up.
 
 What exists on `main` after `feat/foundation`, who owns it, and the test that must stay green.
 REAL = implemented and tested. PLACEHOLDER = canned output, owner replaces the body but keeps the signature and returned keys. TODO = file not created yet.
@@ -49,12 +50,12 @@ Rule: replacing a node never needs an edit to `graph.py`. Edit only the node fil
 | `agents/common.py` | `build_transcript` | `(messages, max_result_chars=6000) -> str`, input for the structured step | REAL | P1 | `test_common.py` |
 | `agents/common.py` | `structured_call` | `(llm, schema, system_prompt, user_prompt, method=None, agent_name=None, log=None) -> BaseModel`; strict `json_schema`, one retry with the error appended, then raises `StructuredOutputError` (nodes set `state.error`) | REAL | P1 | `test_common.py`, `test_common_llm.py` |
 | `agents/common.py` | `with_backoff` | tenacity decorator: transient errors only, 3 attempts, exponential wait 2 to 30 s; every LLM call goes through it | REAL | P1 | `test_common.py` |
-| `agents/extractor.py` | `extractor_node` | `(state) -> {"behaviors", "iocs", "messages"}` | PLACEHOLDER | P2 | `test_routing.py`, `test_run.py` |
-| `agents/mapper.py` | `mapper_node` | `(state, config: RunnableConfig) -> {"proposals", "messages"}`; read the demo flag with `force_bad_mapping_enabled(config)` | PLACEHOLDER | P1 | `test_routing.py`, `test_run.py` |
+| `agents/extractor.py` | `extractor_node` | `(state) -> {"behaviors", "iocs", "messages"}`, plus `"error"` on structured output failure; tool `extract_iocs`; keeps only behaviors found verbatim in the report | REAL | P2 | `test_extractor.py`, `test_error_paths.py`, `test_routing.py`, `test_run.py` |
+| `agents/mapper.py` | `mapper_node` | `(state, config: RunnableConfig) -> {"proposals", "messages"}`, plus `"error"` on structured output failure; read the demo flag with `force_bad_mapping_enabled(config)`; tool: a `retrieve_techniques` wrapper with `behavior_index` | REAL | P2 (taken over from P1) | `test_mapper.py`, `test_error_paths.py`, `test_routing.py`, `test_run.py` |
 | `agents/validator.py` | `validator_node` | `(state) -> {"accepted_mappings", "rejections", "retry_count", "messages"}` | PLACEHOLDER | P3 | `test_routing.py`, `test_run.py` |
-| `agents/advisor.py` | `advisor_node` | `(state) -> {"final_report", "status", "messages"}` | PLACEHOLDER | P2 | `test_routing.py`, `test_run.py` |
-| `agents/followup.py` | `followup_node` | `(state) -> {"followup_answer", "follow_up_question": None, "messages"}` | PLACEHOLDER | P2 | `test_routing.py`, `test_run.py` |
-| `agents/no_results.py` | `no_results_node` | `(state) -> {"status", "messages"}` | REAL (deterministic) | P1 | `test_routing.py` |
+| `agents/advisor.py` | `advisor_node` | `(state) -> {"final_report", "status", "messages"}`, plus `"error"` on structured output failure; input is `accepted_mappings` only; tool: a `retrieve_mitigations` wrapper; status ERROR when `state.error` is set | REAL | P2 | `test_advisor.py`, `test_error_paths.py`, `test_routing.py`, `test_run.py` |
+| `agents/followup.py` | `followup_node` | `(state) -> {"followup_answer", "follow_up_question": None, "status", "messages"}`; `status` is ERROR on failure (plus `"error"`), else recomputed from `final_report` | REAL | P2 | `test_followup.py`, `test_error_paths.py`, `test_routing.py`, `test_run.py` |
+| `agents/no_results.py` | `no_results_node` | `(state) -> {"status", "messages"}`; status ERROR when `state.error` is set, else NO_BEHAVIORS | REAL (deterministic) | P1 | `test_error_paths.py`, `test_routing.py` |
 | `agents/refusal.py` | `is_attack_request` | `(text: str \| None) -> bool` | REAL (deterministic) | P1 | `test_refusal.py` |
 | `agents/refusal.py` | `refusal_node` | `(state) -> {"status", "error", "follow_up_question", "messages"}` | REAL | P1 | `test_refusal.py`, `test_routing.py` |
 | `prompts/*.md` | agent prompts | one per agent, AGENTS.md 11.1 text, end with the untrusted-data rule | REAL (seed text) | each agent owner | none |
@@ -67,7 +68,7 @@ Rule: replacing a node never needs an edit to `graph.py`. Edit only the node fil
 | `rag/retrievers.py` | `retrieve_techniques` (tool) | `(query: str, k: int = 8) -> list[dict] \| {"error"}`: `id, name, tactics, snippet, detection, score` | REAL | P2 | `test_retrievers.py` |
 | `rag/retrievers.py` | `retrieve_mitigations` (tool) | `(technique_id: str, k: int = 3) -> list[dict] \| {"error"}`: `mitigation_id, name, how_it_applies, technique_id` | REAL | P2 | `test_retrievers.py` |
 | `rag/retrievers.py` | `search_techniques`, `search_mitigations` | same arguments, plain functions (for baselines and eval, may raise) | REAL | P2 | `test_retrievers.py` |
-| `tools/iocs.py` | `extract_iocs` | `(text: str) -> dict[str, list[str]]` | TODO (T1.7) | P2 | add to `test_tools.py` |
+| `tools/iocs.py` | `extract_iocs`, `extract_iocs_tool` | `(text: str) -> dict[str, list[str]] \| {"error"}`, keys `ipv4, ipv6, urls, domains, emails, md5, sha1, sha256, cves`, never raises; `extract_iocs_tool` is the LangChain tool named `extract_iocs` | REAL | P2 | `test_tools.py`, `test_extractor.py` |
 | `tools/attack_index.py` | offline ID index | build from `stix_loader.build_technique_records` (keeps deprecated, has `revoked_by` for suggestions) | TODO (T0.4) | P3 | add to `test_tools.py` |
 | `tools/validate.py` | `validate_technique_id` | `(technique_id: str) -> dict` | TODO (T1.7) | P3 | add to `test_tools.py` |
 | `tools/quote.py` | `make_quote_checker` | `(report_text: str) -> check_evidence_quote(quote: str) -> dict` | TODO (T1.7) | P3 | add to `test_tools.py` |

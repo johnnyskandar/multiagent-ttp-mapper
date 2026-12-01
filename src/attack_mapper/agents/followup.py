@@ -2,8 +2,9 @@
 
 OWNER: P2. Spec: AGENTS.md 8.4, prompt in prompts/followup.md, tools retrieve_techniques and
 retrieve_mitigations (rag/retrievers.py) behind wrappers that record the IDs they return.
-Returns: {"followup_answer", "follow_up_question": None, "messages"}, plus "error" when
-structured output fails.
+Returns: {"followup_answer", "follow_up_question": None, "status", "messages"}, plus "error"
+when structured output fails. Status is ERROR on failure, else recomputed from the report.
+The no-report fallback leaves status unchanged.
 
 Runs on a later call with the same thread_id, so final_report and the earlier messages come
 from the MemorySaver checkpoint. Each follow-up logs its question and answer as two marked
@@ -25,7 +26,7 @@ from attack_mapper.agents.common import (
 )
 from attack_mapper.llm import get_llm
 from attack_mapper.rag.retrievers import retrieve_mitigations, retrieve_techniques
-from attack_mapper.state import AgentState, FinalReport, FollowupAnswer
+from attack_mapper.state import AgentState, FinalReport, FollowupAnswer, Status
 
 AGENT = "followup"
 TURN_KEY = "followup_turn"
@@ -158,6 +159,12 @@ def _history_block(turns: list[BaseMessage]) -> str:
     return "<history>\n" + "\n".join(lines) + "\n</history>"
 
 
+def report_status(report: FinalReport) -> Status:
+    """Status after a successful follow-up, recomputed from the report, so an ERROR left by
+    an earlier failed follow-up on the thread does not stick."""
+    return Status.COMPLETE_WITH_UNMAPPED if report.unmapped_behaviors else Status.COMPLETE
+
+
 def _system_prompt() -> str:
     return (app_config.PROMPTS_DIR / "followup.md").read_text(encoding="utf-8")
 
@@ -190,6 +197,7 @@ def followup_node(state: AgentState) -> dict:
         return {
             "followup_answer": None,
             "follow_up_question": None,
+            "status": Status.ERROR,
             "messages": messages + [AIMessage(content=f"Follow-up failed: {exc}", name=AGENT)],
             "error": f"{AGENT}: {exc}",
         }
@@ -202,5 +210,6 @@ def followup_node(state: AgentState) -> dict:
     return {
         "followup_answer": answer,
         "follow_up_question": None,
+        "status": report_status(report),
         "messages": [asked, *messages, answered],
     }
