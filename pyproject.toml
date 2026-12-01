@@ -15,7 +15,7 @@ where = ["src"]
 attack_mapper = ["prompts/*.md"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 testpaths = ["tests"]
 markers = ["llm: calls the Groq API (needs GROQ_API_KEY and chroma_db); run with: pytest -m llm"]
 addopts = "-m 'not llm'"

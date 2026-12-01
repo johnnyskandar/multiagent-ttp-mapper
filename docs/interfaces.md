@@ -73,7 +73,8 @@ Rule: replacing a node never needs an edit to `graph.py`. Edit only the node fil
 | `tools/validate.py` | `validate_technique_id` | `(technique_id: str) -> dict` | TODO (T1.7) | P3 | add to `test_tools.py` |
 | `tools/quote.py` | `make_quote_checker` | `(report_text: str) -> check_evidence_quote(quote: str) -> dict` | TODO (T1.7) | P3 | add to `test_tools.py` |
 | `scripts/fetch_attack_data.py` | `fetch` | `(force: bool = False) -> Path` | REAL | P2 | `test_stix_loader.py` (data present) |
-| `eval/` | `build_dataset.py`, `metrics.py`, `run_eval.py`, `baselines.py` | AGENTS.md 10 | TODO | P4 | add `test_metrics.py` |
+| `eval/recall_at_k.py` | `recall_at_k` | `(rows, ks=(1, 5, 10), *, search=None) -> dict`: rows `{"query", "gold_ids"}`; returns `n, ks, hit_at_k{strict, parent}, recall_at_k{strict, parent}, per_query, errors`; CLI `python -m eval.recall_at_k` | REAL | P2 | `test_recall_at_k.py` |
+| `eval/` | `build_dataset.py`, `metrics.py`, `run_eval.py`, `baselines.py` | AGENTS.md 10; `build_dataset.py` writes `eval/data/labeled.jsonl` in the format in `report_notes.md` | TODO | P4 | add `test_metrics.py` |
 
 ## Commands (Windows PowerShell, from the repo root)
 
