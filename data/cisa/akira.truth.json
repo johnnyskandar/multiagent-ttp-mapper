@@ -1,0 +1,15 @@
+{
+  "source": "https://www.cisa.gov/news-events/cybersecurity-advisories/aa24-109a",
+  "advisory": "AA24-109A",
+  "title": "#StopRansomware: Akira Ransomware",
+  "technique_ids": [
+    "T1136.002",
+    "T1003.001",
+    "T1003",
+    "T1016",
+    "T1059.003",
+    "T1018",
+    "T1482"
+  ],
+  "note": "Technique IDs that the advisory itself lists inline in the excerpted paragraphs, expressed as active ATT&CK Enterprise 20.1 IDs."
+}

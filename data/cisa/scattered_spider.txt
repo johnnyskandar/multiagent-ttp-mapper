@@ -1,0 +1,8 @@
+# Source: https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-320a
+# CISA advisory AA23-320A: Scattered Spider
+# Excerpt from the Technical Details section, retrieved 2026-12-04. US government work.
+# Inline ATT&CK IDs were removed from the text; they are listed in scattered_spider.truth.json.
+
+Scattered Spider intrusions historically began with broad phishing and smishing attempts against a target using organization-specific crafted domains, such as the domains listed in Table 3.
+
+Scattered Spider threat actors currently use a variety of methods to gain initial access to a targeted organization’s network. In some instances, the threat actors purchase employee or contractor credentials on illicit marketplaces such as Russia Market. In other cases, the threat actors compromise third party services with access to several potential targeted organization’s networks. It is common for the threat actors to gather the personally identifiable information (PII) of users with elevated access to their network using online open-source information.

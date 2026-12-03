@@ -1,0 +1,8 @@
+# Source: https://www.cisa.gov/news-events/cybersecurity-advisories/aa24-109a
+# CISA advisory AA24-109A: #StopRansomware: Akira Ransomware
+# Excerpt from the Technical Details section, retrieved 2026-12-04. US government work.
+# Inline ATT&CK IDs were removed from the text; they are listed in akira.truth.json.
+
+Once initial access is achieved, Akira threat actors attempt to establish persistence by creating new domain accounts to abuse the functions of domain controllers. In some instances, the authoring organizations identified Akira threat actors creating an administrative account named itadm.
+
+According to the authoring organizations and open source reporting, Akira threat actors leverage post-exploitation techniques, such as Kerberoasting, to extract credentials stored in the process memory of the Local Security Authority Subsystem Service (LSASS). Akira threat actors also use credential scraping tools, like Mimikatz and LaZagne, to aid in privilege escalation. For network discovery and reconnaissance, actors use tools like SoftPerfect, Advanced IP Scanner, and NetScan. net Windows commands are used to identify domain controllers and gather information on domain trust relationships.

@@ -1,0 +1,18 @@
+{
+  "source": "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-320a",
+  "advisory": "AA23-320A",
+  "title": "Scattered Spider",
+  "technique_ids": [
+    "T1566",
+    "T1583.001",
+    "T1597.002",
+    "T1199"
+  ],
+  "note": "Technique IDs that the advisory itself lists inline in the excerpted paragraphs, expressed as active ATT&CK Enterprise 20.1 IDs.",
+  "excluded_ids": [
+    {
+      "id": "T1660",
+      "reason": "not in ATT&CK Enterprise 20.1 (T1660 Phishing belongs to ATT&CK for Mobile)"
+    }
+  ]
+}

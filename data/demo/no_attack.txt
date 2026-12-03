@@ -1,0 +1,3 @@
+# Demo input for the no_results path: an ordinary IT notice with no attacker activity.
+
+The IT department will perform scheduled maintenance on the email servers this Saturday from 22:00 to 02:00. During this window, webmail and calendar sync may be unavailable. Please save your work and sign out before leaving on Friday. The new conference room booking system goes live on Monday, and training sessions are available every Tuesday afternoon. Contact the help desk at extension 4400 with any questions.

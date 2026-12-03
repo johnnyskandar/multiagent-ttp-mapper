@@ -1,0 +1,13 @@
+{
+  "source": "https://www.cisa.gov/news-events/cybersecurity-advisories/aa24-131a",
+  "advisory": "AA24-131A",
+  "title": "#StopRansomware: Black Basta",
+  "technique_ids": [
+    "T1566",
+    "T1190",
+    "T1078",
+    "T1566.004",
+    "T1204"
+  ],
+  "note": "Technique IDs that the advisory itself lists inline in the excerpted paragraphs, expressed as active ATT&CK Enterprise 20.1 IDs."
+}
