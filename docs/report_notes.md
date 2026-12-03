@@ -105,6 +105,14 @@ File: `eval/data/labeled.jsonl`, UTF-8, one JSON object per line, blank lines ig
 
 Command: `python -m eval.recall_at_k [--data eval/data/labeled.jsonl] [--ks 1 5 10]`. It prints the table and saves `eval/results/recall_at_k_<timestamp>.json` with the command, date, ATT&CK version and embedding model. With no data file it says so and exits 0.
 
+### Planted-error evaluation
+
+`python -m eval.planted_errors --data eval/data/labeled.jsonl --limit 5 --seed 0` reads the labeled JSONL rows described above. The first gold ID supplies the clean mapping and every listed gold ID is excluded from semantic negatives. The default evidence and report text are the query sentence. A row can also specify `report_text`, `evidence_quote`, and a manually labeled `semantic_mismatch_id`. Without an explicit negative label, an active technique from a different parent family with disjoint tactics is used as a heuristic negative. For a reportable semantic accuracy measurement, review or supply the negative labels against the source sentences. The result identifies the label source for each semantic case.
+
+Person 4 can call `plant_errors(rows, seed=0, limit=None)`, `estimate_groq_calls(cases)`, and `evaluate_cases(cases)` from `eval.planted_errors`. The caller should ask for quota approval before calling `evaluate_cases`. Each input row yields a clean control plus one case for each of the four rejection reasons. The estimate allows three tool-loop calls and two structured attempts for each clean or semantic case, before cache hits and provider backoff. The three deterministic corruptions require no model call.
+
+A catch requires the expected rejection reason. The false rejection rate counts rejected clean controls over evaluated clean controls. Execution failures are tracked separately and excluded from denominators. A null rate indicates that no cases of that type were evaluated. On a long Groq rate limit the CLI saves the cases completed so far. Results in `eval/results/` include the command, argument vector, seed, counts, and observed reasons.
+
 ## Decisions Log
 
 | Date | Decision | Evidence |
@@ -132,11 +140,31 @@ Command: `python -m eval.recall_at_k [--data eval/data/labeled.jsonl] [--ks 1 5 
 | 2026-12-01 | Follow-up status: a failed follow-up returns `status=ERROR`; a successful one returns `COMPLETE` or `COMPLETE_WITH_UNMAPPED` recomputed from `final_report`. `run_report` resets `error` but not `status` for each follow-up, so without this an earlier failed follow-up would leave the thread at ERROR. Recorded as a spec deviation in `docs/interfaces.md`. | `tests/test_error_paths.py::test_followup_error_then_success_on_the_same_thread` |
 | 2026-12-01 | `with_backoff` now retries rate limits and transient errors up to `LLM_BACKOFF_ATTEMPTS` (default 6, was 3) and waits up to `LLM_BACKOFF_MAX_WAIT` (default 60 s, was 30), because a cold full run plus follow-ups uses about 7,000 to 8,000 of Groq's 8,000 free tier tokens per minute and 3 attempts gave up. It waits for Groq's `retry-after-ms` or `retry-after` header when present, else exponentially. A Retry-After longer than the max wait is not retried: it raises `RateLimitWaitTooLong` at once, saying the rate limit needs about N seconds (likely the daily limit). Worst case one LLM call now waits about 5 minutes before giving up. | `tests/test_common.py` (Retry-After, cap and attempt tests) |
 | 2026-12-01 | Retrieval metrics in `eval/recall_at_k.py`, per cutoff k (default 1, 5, 10), one `search_techniques` call per row with k = max(ks). **hit@k**: 1 if any gold ID is in the top k, averaged over rows. **recall@k**: the fraction of a row's gold IDs found in the top k, averaged over rows. **Strict** compares IDs exactly; **parent-level** also accepts the parent of a gold sub-technique (gold T1566.001 matches T1566), but not a sibling (T1566.002) and not a sub-technique for a parent gold. A search error counts as a miss and is listed. | `tests/test_recall_at_k.py` |
+| 2026-12-03 | Build the exact-ID index from the shared STIX loader and keep historical records. | `tests/test_tools.py::test_attack_index_keeps_historical_techniques` |
+| 2026-12-03 | Normalize ID case while requiring an exact parent or sub-technique identifier. | `tests/test_tools.py::test_attack_index_reads_active_subtechnique_and_parent` |
+| 2026-12-03 | Cache the catalog per process and return a fresh tactics list so caller edits cannot mutate it. | `tests/test_tools.py::test_attack_index_parses_once_and_returns_independent_records` |
+| 2026-12-03 | Report a missing or unreadable STIX bundle separately from an unknown technique. | `tests/test_tools.py::test_attack_index_reports_missing_data_separately_from_unknown_id`, `test_attack_index_handles_a_corrupt_bundle` |
+| 2026-12-03 | Use the graph's `deprecated_id` reason for revoked and deprecated entries, with the recorded replacement when available. | `tests/test_tools.py::test_validate_technique_id_status` |
+| 2026-12-03 | Fold whitespace and preserve case when comparing quotes against the original report. | `tests/test_tools.py::test_quote_checker_compares_whitespace_but_preserves_case` |
+| 2026-12-03 | Return the closest sentence on a miss and cap its returned length. The ID tool includes the description and omits detection text. | `tests/test_tools.py::test_quote_checker_handles_invalid_report_and_caps_suggestion`, `test_validate_technique_id_status` |
+| 2026-12-03 | Handle bad arguments at the tool boundary with an error response. | `tests/test_tools.py::test_validation_tool_handles_malformed_arguments`, `test_quote_checker_returns_error_for_invalid_quotes` |
+| 2026-12-03 | Decide ID and quote rejections before any model call, then omit the model call when no candidates remain. | `tests/test_validator.py::test_deterministic_rejections_override_model_indices`, `test_empty_and_deterministic_only_passes_skip_model` |
+| 2026-12-03 | Bind semantic rejections to the proposed behavior index and exact technique ID. An omitted semantic verdict stops acceptance. | `tests/test_validator.py::test_model_only_controls_exact_semantic_verdicts`, `test_missing_semantic_verdict_fails_closed` |
+| 2026-12-03 | Retain earlier accepted mappings and replace current rejections. The existing router retries after rejecting the planted ID. | `tests/test_validator.py::test_cli_rejects_planted_id_then_recovers_while_keeping_earlier_acceptance` |
+| 2026-12-03 | Return a validation error after two failed structured attempts and preserve accepted mappings from previous passes. | `tests/test_validator.py::test_structured_output_failure_preserves_prior_acceptances`, `tests/test_error_paths.py::test_validator_structured_failure_ends_with_error_and_no_acceptances` |
+| 2026-12-03 | Generate a clean control and one corruption per rejection reason for each selected row using a seeded random generator. | `tests/test_planted_errors.py::test_seeded_cases_have_one_intended_error_and_limit_is_by_row` |
+| 2026-12-03 | Allow explicit wrong-technique labels and identify tactic-disjoint heuristic negatives in each result. | `tests/test_planted_errors.py::test_optional_multi_sentence_report_and_curated_negative_are_supported` |
+| 2026-12-03 | Call the actual Validator and score an exact reason match. Record errors separately and retain completed cases on a long rate limit. | `tests/test_planted_errors.py::test_actual_validator_measures_all_four_reasons_and_clean_controls`, `test_long_rate_limit_returns_completed_cases` |
+| 2026-12-03 | Expose `plant_errors`, `estimate_groq_calls`, and `evaluate_cases` for P4. The standalone CLI prompts before using quota and records replay arguments. | `tests/test_planted_errors.py::test_cli_prints_estimate_and_needs_explicit_consent`, `test_cli_writes_reproducible_results_after_consent` |
+| 2026-12-03 | Describe node return keys separately from router decisions so the graph and state contracts can be checked against the code. | `src/attack_mapper/graph.py`, `tests/test_routing.py`, `tests/test_error_paths.py` |
+| 2026-12-03 | Distinguish tools used for model calls from direct checks in the tool descriptions, including the Extractor's whole-report IOC inventory. | `tests/test_extractor.py::test_iocs_come_from_full_text_even_if_tool_args_are_truncated`, `tests/test_validator.py::test_valid_mapping_is_accepted_with_a_tool_audit_log` |
+| 2026-12-03 | Describe structured output and its single validation retry independently of provider backoff. | `src/attack_mapper/agents/common.py`, `tests/test_common.py` |
+| 2026-12-03 | Document the Validator prompt with both the deterministic gates and the untrusted-data safeguard. | `src/attack_mapper/prompts/validator.md`, `tests/test_validator.py` |
 
 ## Open issues
 
 - Advisor's detection and tactics lookup uses a semantic search on `"<id> <name>"` filtered by exact ID. It should switch to the P3 offline ID index in `tools/attack_index.py` once that exists, so a technique that does not rank in the top 10 still gets its detection text.
-- P3's real Validator must handle an empty `proposals` list (after a Mapper failure) without raising and without clearing `state.error`, so the Advisor still ends the run as ERROR. `tests/test_error_paths.py` covers this path with the placeholder Validator.
+- CLI and provider setup (P1): with the model configured and no Groq API key, the CLI exits with a `ConfigError` traceback from the Extractor before the Validator runs. Set the provider credentials before running the live command.
 
 ## Report drafts
 
@@ -144,7 +172,7 @@ Drafts for the final report, written from the code, the notes above and real com
 
 ### 2. System architecture
 
-The system is a LangGraph `StateGraph` over one shared Pydantic state (`AgentState`) with seven nodes. Five are LLM agents with separate roles: the Extractor finds attacker behaviors and indicators of compromise, the Mapper maps each behavior to an ATT&CK technique with retrieval, the Validator checks each mapping, the Advisor writes the final report with mitigations and detection hints, and the Follow-up agent answers later questions about that report. Two nodes are deterministic: `refusal` ends requests for offensive help, and `no_results` ends a run with no behaviors or with an earlier error. [TODO P3: at the time of writing the Validator node on `main` is a placeholder that accepts every proposal; P3 replaces it with `validate_technique_id` and `check_evidence_quote`.]
+The system is a LangGraph `StateGraph` over one shared Pydantic state (`AgentState`) with seven nodes. Five are LLM agents with separate roles: the Extractor finds attacker behaviors and indicators of compromise, the Mapper maps each behavior to an ATT&CK technique with retrieval, the Validator checks each mapping, the Advisor writes the final report with mitigations and detection hints, and the Follow-up agent answers later questions about that report. Two nodes are deterministic: `refusal` ends requests for offensive help, and `no_results` ends a run with no behaviors or with an earlier error.
 
 Agents never call each other. Each node reads the shared state and returns a partial update, and the router functions read the updated state to choose the next node. Every node also appends its messages to `state.messages`, which serves as the audit log. The graph is compiled with an in-memory `MemorySaver`, so a later call with the same `thread_id` continues from the saved state. `run.py` (`run_report`) is the single entry point used by the CLI, the tests and the evaluation.
 
@@ -186,13 +214,48 @@ Every node returns only the keys it owns. The Extractor returns `behaviors`, `io
 
 Checkpointing: `build_graph` uses a `MemorySaver` whose serializer explicitly allows the state models and enums. For a new report, `run_report` resets every per-run field but keeps `messages`, so the audit log grows across runs on a thread. For a follow-up it only sets `follow_up_question` and clears `followup_answer` and `error`; the report, behaviors and earlier messages come back from the checkpoint. MemorySaver lives in memory only, so threads last for the life of the process.
 
-### 5. Tools and RAG (RAG part)
+### 4. Node descriptions
+
+The graph uses seven nodes. Each returns a partial update to `AgentState`. LangGraph appends the returned audit messages through the message reducer.
+
+| Node | State read | Partial update |
+|---|---|---|
+| Refusal | The node uses no state fields. The entry router checks `report_text` and `follow_up_question` before calling it. | `status=ERROR`, a refusal `error`, `follow_up_question=None`, and `messages`. |
+| Extractor | `report_text` | `behaviors`, `iocs`, and `messages`. A structured-output failure also sets `error`. |
+| Mapper | `behaviors`, `rejections`, `accepted_mappings`, and `retry_count`. The runnable configuration supplies the demo flag. | Current-pass `proposals` and `messages`. A structured-output failure also sets `error`. |
+| Validator | `proposals`, `report_text`, `accepted_mappings`, `retry_count`, and `error` | Accumulated `accepted_mappings`, current-pass `rejections`, `retry_count`, and `messages`. Validation failure sets `error` when there is no prior error. |
+| Advisor | `accepted_mappings`, `behaviors`, `iocs`, and `error` | `final_report`, `status`, and `messages`. A structured-output failure also sets `error`. |
+| Follow-up | `follow_up_question`, `final_report`, and `messages` | `followup_answer`, `follow_up_question=None`, and `messages`. With a report, it also sets `status`, and a structured-output failure sets `error`. |
+| No results | `error` | `status` and `messages`. An earlier error produces `ERROR`, and an empty extraction without an error produces `NO_BEHAVIORS`. |
+
+### 5. Tools and RAG
 
 Retrieval uses a local embedding model, `BAAI/bge-small-en-v1.5` (384 dimensions, normalized vectors, CPU, no API key), and a persistent Chroma database in `chroma_db/` with cosine distance. The knowledge base is MITRE ATT&CK Enterprise 20.1. `build_index.py` builds two collections: `attack_techniques`, 859 chunks from the 706 active techniques and sub-techniques (149 techniques split into more than one chunk), and `attack_mitigations`, 1477 documents, one for each pair of an active mitigation (44 `M####` mitigations) and a technique it mitigates. Each technique chunk starts with `{id} {name} | Tactics: ... | Platforms: ...`, followed by description paragraphs and detection lines packed under the model's 512-token limit. Queries get the bge instruction prefix `Represent this sentence for searching relevant passages: `, which moved the expected technique to rank 1 on several hand-picked queries (table above).
 
 Two retrieval tools are built on it, and both return `{"error": ...}` instead of raising. `retrieve_techniques(query, k=8)` groups chunks by technique, keeps each technique's best score and returns id, name, tactics, a 300-character snippet, 400 characters of detection text and the score (k is capped at 20). `retrieve_mitigations(technique_id, k=3)` filters by technique ID and falls back to the parent technique when a sub-technique has no mitigations of its own. The agents call these through wrappers that trim the output to stay under Groq's free tier limit of 8,000 tokens per minute: the Mapper's wrapper returns 5 candidates without detection text and records which IDs were retrieved for which behavior, and the Advisor's and Follow-up's wrappers cut mitigation text to 200 characters.
 
 Leakage rule: ATT&CK procedure example (`uses`) sentences are the evaluation queries and are never indexed; `tests/test_retrievers.py` checks this. Known limitation: short or phishing-free queries retrieve badly. In a real CLI run on 2026-12-01, the sentence "The actor emailed staff a Word file containing a malicious macro." returned T1667 Email Bombing first (score 0.6846), and the behavior ended unmapped.
+
+#### Custom tools
+
+| Component | Caller and purpose |
+|---|---|
+| `extract_iocs` | The Extractor finds IP addresses, URLs, domains, email addresses, hashes, and CVEs. It runs the plain function on the full report for the stored IOC inventory and exposes the wrapped tool during its tool loop. |
+| `attack_index` | The Validator's ID-checking tool uses this cached lookup over the local STIX technique records. It provides exact IDs, names, tactics, descriptions, detection text, parent relationships, and historical status. The planted-error evaluator also uses the index to select IDs for its cases. |
+| `validate_technique_id` | The Validator uses the plain function to check existence and active status and provides its wrapper to the model. Revoked and deprecated entries share the graph's `deprecated_id` reason. A recorded replacement can guide a retry. |
+| `check_evidence_quote` | The Validator binds a quote checker to the original report for each pass. It checks verbatim excerpts after normalizing whitespace and preserving case. On a miss it returns a bounded excerpt from the closest report sentence when one exists. |
+
+### 6. Structured output
+
+| Schema | Role |
+|---|---|
+| `ExtractionResult` | Carries indexed behavior excerpts. The Extractor checks that they appear in the report before storing them. |
+| `MappingBatch` | Carries proposed technique mappings and unmapped behavior indices. Each mapping includes its evidence, a confidence score, and a rationale. |
+| `ValidationReport` | Carries accepted behavior indices and rejections with a behavior index, technique ID, reason, and detail. Deterministic rejection reasons come from the Validator's local checks. |
+| `FinalReport` | Carries report entries, unmapped behaviors, IOCs, and a summary. The Advisor assembles published entries from accepted mappings and checks mitigation IDs against retrieved results. |
+| `FollowupAnswer` | Carries a short answer and the technique IDs it cites. The Follow-up node verifies citations against the report and tool results. |
+
+When a node needs a model, `run_tool_agent` binds its tools and records each model request and tool response. The node includes a transcript with its instructions to `structured_call`, which requests the node's Pydantic schema. With the project's default strict JSON schema mode, the helper retries a failed structured response once with the validation error appended. A second failure raises `StructuredOutputError`. Nodes catch this error and return an `error` update. Provider backoff is handled separately by the shared invocation helper.
 
 ### 7. Conditional routing
 
@@ -226,6 +289,8 @@ Every prompt file in `prompts/` gives the agent one role and ends with the same 
 Extractor: the role is a threat intelligence analyst who lists the discrete actions the attacker took and ignores victim details, attribution and advice. Each behavior must be a verbatim excerpt, one per action, numbered from 0, and the list is empty when there is no attacker activity. The node then keeps only sentences found verbatim in the report, so later quote checks have real text to match.
 
 Mapper: the role is to map behaviors to ATT&CK by searching with each behavior sentence exactly, with at most one reworded second search. It may choose only an ID returned for that behavior, prefers the most specific sub-technique, copies the evidence quote verbatim and gives one sentence of reasoning. On a retry it must act on the rejection reason: a different technique for an unknown, deprecated or mismatched ID, or a fixed quote when the quote was not found.
+
+Validator: the local ID and quote checks gate each proposal before the model runs. For candidates that pass, the prompt asks whether the quoted behavior meets the technique definition, including the distinguishing behavior of a sub-technique. The model returns a semantic decision and a concise correction for a mismatch. The final instruction treats report content as untrusted data.
 
 Advisor: the role is a defensive security advisor who uses only retrieved mitigation and detection text and never describes how to carry out an attack. Each mitigation is written as `M#### Name: one concrete action`, the detection hint is one sentence and the summary is 2 to 3 sentences. The node copies technique IDs, names, quotes and confidence from the accepted mappings, so the model only writes text.
 
