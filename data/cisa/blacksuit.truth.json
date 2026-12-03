@@ -1,0 +1,22 @@
+{
+  "source": "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-061a",
+  "advisory": "AA23-061A",
+  "title": "#StopRansomware: Blacksuit (Royal) Ransomware",
+  "technique_ids": [
+    "T1105",
+    "T1572",
+    "T1021.001",
+    "T1078",
+    "T1484.001",
+    "T1133",
+    "T1685"
+  ],
+  "note": "Technique IDs that the advisory itself lists inline in the excerpted paragraphs, expressed as active ATT&CK Enterprise 20.1 IDs.",
+  "remapped": [
+    {
+      "advisory_id": "T1562.001",
+      "attack_20_1_id": "T1685",
+      "reason": "T1562.001 is revoked in ATT&CK 20.1 and replaced by T1685"
+    }
+  ]
+}

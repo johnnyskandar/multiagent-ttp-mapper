@@ -1,0 +1,12 @@
+# Source: https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-136a
+# CISA advisory AA23-136A: #StopRansomware: BianLian Ransomware Group
+# Excerpt from the Technical Details section, retrieved 2026-12-04. US government work.
+# Inline ATT&CK IDs were removed from the text; they are listed in bianlian.truth.json.
+
+BianLian group actors gain initial access to networks by leveraging compromised Remote Desktop Protocol (RDP) credentials likely acquired from initial access brokers or via phishing.
+
+BianLian group actors target public-facing applications of both Windows and ESXi infrastructure, possibly leveraging the ProxyShell (CVE-2021-34473, CVE-2021-34523, and CVE-2021-31207) exploit chain to gain initial access.
+
+BianLian group actors implant a custom backdoor specific to each victim written in Go (see the Indicators of Compromise Section for an example) and install remote management and access software for persistence and command and control.
+
+FBI also observed BianLian group actors create and/or activate local administrator accounts and change those account passwords.
