@@ -15,6 +15,7 @@ from attack_mapper.state import (
     Mapping,
     MappingBatch,
     ReportEntry,
+    ValidationReport,
 )
 
 _REPORT = re.compile(r"<report>\n(.*?)\n</report>", re.DOTALL)
@@ -268,6 +269,71 @@ class FakeFollowupLLM:
         return _FakeFollowupStructuredStep()
 
 
+
+
+def validator_candidates(messages):
+    human = next(m for m in reversed(messages) if isinstance(m, HumanMessage))
+    block = human.content.split("<candidates>\n", 1)[1]
+    return json.JSONDecoder().raw_decode(block)[0]
+
+
+def fake_validator_id(technique_id: str) -> dict:
+    """Stand in for the offline catalog when only the agent is under test."""
+    tid = technique_id.upper()
+    if tid in {"T1066", "T1153"}:
+        result = {"valid": False, "reason": "deprecated_id"}
+        if tid == "T1066":
+            result["revoked_by"] = "T1027.005"
+        return result
+    for candidate, name, _, _ in FIXTURE_TECHNIQUES:
+        if candidate == tid:
+            return {"valid": True, "id": tid, "name": name, "description": f"Fixture about {name}."}
+    return {"valid": False, "reason": "unknown_id"}
+
+
+fake_validator_id_tool = tool("validate_technique_id")(fake_validator_id)
+
+
+class _FakeValidatorToolStep:
+    def invoke(self, messages):
+        if isinstance(messages[-1], ToolMessage):
+            return AIMessage(content="Finished checking the candidates.")
+        calls = []
+        for candidate in validator_candidates(messages):
+            index = candidate["behavior_index"]
+            calls.extend([
+                {"name": "validate_technique_id", "args": {"technique_id": candidate["technique_id"]},
+                 "id": f"validator-id-{index}", "type": "tool_call"},
+                {"name": "check_evidence_quote", "args": {"quote": candidate["evidence_quote"]},
+                 "id": f"validator-quote-{index}", "type": "tool_call"},
+            ])
+        return AIMessage(content="", tool_calls=calls)
+
+
+class FakeValidatorLLM:
+    def __init__(self, decide=None):
+        self.decide = decide
+        self.structured_attempts = 0
+
+    def bind_tools(self, tools):
+        return _FakeValidatorToolStep()
+
+    def with_structured_output(self, schema, **kwargs):
+        assert schema is ValidationReport
+        return self
+
+    def invoke(self, messages):
+        self.structured_attempts += 1
+        candidates = validator_candidates(messages)
+        parsed = (
+            self.decide(candidates) if self.decide else
+            ValidationReport(accepted_indices=[c["behavior_index"] for c in candidates], rejections=[])
+        )
+        if parsed is None:
+            return {"raw": AIMessage(content="invalid"), "parsed": None, "parsing_error": ValueError("fixture")}
+        return {"raw": AIMessage(content=parsed.model_dump_json()), "parsed": parsed, "parsing_error": None}
+
+
 @pytest.fixture(autouse=True)
 def offline_agents(request, monkeypatch):
     """Graph tests run offline unless marked llm. Only the agent modules' own references are
@@ -277,6 +343,9 @@ def offline_agents(request, monkeypatch):
     monkeypatch.setattr("attack_mapper.agents.extractor.get_llm", lambda *a, **k: FakeExtractorLLM())
     monkeypatch.setattr("attack_mapper.agents.mapper.get_llm", lambda *a, **k: FakeMapperLLM())
     monkeypatch.setattr("attack_mapper.agents.mapper.retrieve_techniques", fake_retrieve_techniques)
+    monkeypatch.setattr("attack_mapper.agents.validator.get_llm", lambda *a, **k: FakeValidatorLLM())
+    monkeypatch.setattr("attack_mapper.agents.validator.validate_technique_id", fake_validator_id)
+    monkeypatch.setattr("attack_mapper.agents.validator.validate_technique_id_tool", fake_validator_id_tool)
     monkeypatch.setattr("attack_mapper.agents.advisor.get_llm", lambda *a, **k: FakeAdvisorLLM())
     monkeypatch.setattr("attack_mapper.agents.advisor.retrieve_mitigations", fake_retrieve_mitigations)
     monkeypatch.setattr("attack_mapper.agents.advisor.retrieve_techniques", fake_retrieve_techniques)

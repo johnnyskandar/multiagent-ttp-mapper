@@ -103,7 +103,7 @@ def test_stub_graph_end_to_end_with_thread_and_followup():
     assert values["final_report"].entries[0].technique_id == "T1566.001"
     names = [m.name for m in values["messages"]]
     assert [n for n in dict.fromkeys(names) if n in {"extractor", "mapper", "validator", "advisor"}] == ["extractor", "mapper", "validator", "advisor"]
-    assert set(names) <= {"extractor", "extract_iocs", "mapper", "retrieve_techniques", "validator", "advisor", "retrieve_mitigations"}
+    assert set(names) <= {"extractor", "extract_iocs", "mapper", "retrieve_techniques", "validator", "validate_technique_id", "check_evidence_quote", "advisor", "retrieve_mitigations"}
     first_run_count = len(names)
 
     # Same thread: checkpoint still holds the report, route_entry goes to followup.

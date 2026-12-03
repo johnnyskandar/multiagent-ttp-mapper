@@ -6,7 +6,7 @@ from langchain_core.messages import AIMessage
 from attack_mapper.graph import build_graph
 from attack_mapper.run import run_report
 from attack_mapper.state import AgentState, Rejection, RejectionReason, Status
-from conftest import FakeAdvisorLLM, FakeExtractorLLM, FakeFollowupLLM, FakeMapperLLM
+from conftest import FakeAdvisorLLM, FakeExtractorLLM, FakeFollowupLLM, FakeMapperLLM, FakeValidatorLLM
 
 REPORT = (
     "The actor emailed staff a Word file containing a malicious macro. "
@@ -132,3 +132,13 @@ def test_no_error_still_ends_as_no_behaviors():
     final = build_graph().invoke({"report_text": ""}, {"configurable": {"thread_id": "err-none"}})
     assert final["status"] is Status.NO_BEHAVIORS
     assert final["messages"][-1].content.startswith("No attacker behaviors were found")
+
+
+def test_validator_structured_failure_ends_with_error_and_no_acceptances(monkeypatch):
+    _fail(monkeypatch, "validator", FakeValidatorLLM())
+    visited, values = _run(build_graph(), REPORT, "err-validator")
+    assert visited == ["extractor", "mapper", "validator", "advisor"]
+    assert values["status"] is Status.ERROR
+    assert values["error"].startswith("validator:")
+    assert not values["accepted_mappings"]
+    assert values["final_report"].entries == []
