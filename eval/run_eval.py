@@ -1,0 +1,177 @@
+"""One command for the whole evaluation: recall@k, B1, B2 and B3 on the labeled test split.
+
+OWNER: P4.
+
+Order: the free parts run first (recall@k and B1, no LLM), then B2 and B3, which call Groq.
+Before any Groq call the runner prints an estimate and asks for confirmation (skip with
+--yes). Real Groq requests are counted (eval/llm_budget.py); --max-calls stops the LLM part
+when that many requests were made, and the rows actually finished are recorded. The LLM disk
+cache (LLM_CACHE=1, the default) makes a repeated run free.
+
+Results, with the exact command and argument list, go to eval/results/eval_<timestamp>.json.
+
+Usage (from the repo root):
+    python -m eval.run_eval [--rows 20] [--systems recall b1 b2 b3] [--max-calls 300] [--yes]
+"""
+
+import argparse
+import json
+import os
+import shlex
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from attack_mapper import config
+from eval import recall_at_k
+from eval.baselines import STOP_ERRORS, b1_predict, b2_predict, b3_predict
+from eval.build_dataset import DEFAULT_OUT, load_split
+from eval.llm_budget import count_groq_calls, ledger_total
+from eval.metrics import aggregate, round_metrics
+
+SYSTEMS = ("recall", "b1", "b2", "b3")
+LLM_SYSTEMS = ("b2", "b3")
+# Upper estimates of Groq requests per row before cache hits and backoff retries.
+# B2: 2 tool-loop steps + up to 2 structured attempts. B3: Extractor 3, Mapper 3,
+# Validator 3, Advisor 3, plus one Mapper/Validator retry pass of 6.
+CALLS_PER_ROW = {"b2": 4, "b3": 18}
+
+
+def active_ids() -> set[str]:
+    from attack_mapper.tools.attack_index import lookup_technique_id, technique_ids
+
+    ids = technique_ids()
+    if isinstance(ids, dict):
+        raise RuntimeError(ids["error"])
+    return {tid for tid in ids if not (r := lookup_technique_id(tid))["deprecated"] and not r["revoked"]}
+
+
+def estimate_calls(systems, rows: int) -> int:
+    return sum(CALLS_PER_ROW[s] * rows for s in systems if s in CALLS_PER_ROW)
+
+
+def _command(argv: list[str] | None) -> tuple[str, list[str]]:
+    args = ["python", "-m", "eval.run_eval", *(sys.argv[1:] if argv is None else argv)]
+    return (subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)), args
+
+
+def run_system(name: str, rows: list[dict], predict, valid: set[str]) -> dict:
+    """Predict every row (stopping early on budget or long rate limit) and score them."""
+    per_row, stopped = [], None
+    for row in rows:
+        try:
+            out = predict(row["query"])
+        except STOP_ERRORS as exc:
+            stopped = f"{type(exc).__name__}: {exc}"
+            break
+        per_row.append({"row_id": row.get("row_id"), "query": row["query"], "gold": row["gold_ids"], **out})
+    scored = aggregate([{"predicted": r["predicted"], "gold": r["gold"]} for r in per_row], valid)
+    return {
+        "system": name, "rows_planned": len(rows), "rows_done": len(per_row),
+        "row_errors": sum(1 for r in per_row if r.get("error")), "stopped": stopped,
+        "metrics": round_metrics(scored), "per_row": per_row,
+    }
+
+
+def format_table(results: dict) -> str:
+    lines = [
+        f"{'system':<7} {'rows':>5} {'P strict':>9} {'R strict':>9} {'F1 strict':>10} "
+        f"{'F1 parent':>10} {'halluc.':>8}",
+    ]
+    for name in ("b1", "b2", "b3"):
+        r = results.get(name)
+        if not r:
+            continue
+        m = r["metrics"]
+        lines.append(
+            f"{name:<7} {r['rows_done']:>5} {m['strict']['micro']['precision']:>9.3f} "
+            f"{m['strict']['micro']['recall']:>9.3f} {m['strict']['micro']['f1']:>10.3f} "
+            f"{m['parent']['micro']['f1']:>10.3f} {m['hallucination']['rate']:>8.3f}"
+        )
+    rec = results.get("recall")
+    if rec:
+        hits = ", ".join(f"hit@{k}={rec['hit_at_k']['strict'][k]:.3f}" for k in rec["ks"])
+        lines.append(f"recall@k on {rec['n']} rows (strict): {hits}")
+    return "\n".join(lines)
+
+
+def main(argv: list[str] | None = None, *, results_dir: Path | None = None,
+         predictors: dict | None = None, valid_ids: set[str] | None = None, confirm=input) -> int:
+    parser = argparse.ArgumentParser(description="Run recall@k, B1, B2 and B3 on the labeled test split.")
+    parser.add_argument("--data", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--split", default="test")
+    parser.add_argument("--rows", type=int, default=20, help="test rows for B1, B2 and B3 (default 20)")
+    parser.add_argument("--recall-rows", type=int, default=None, help="rows for recall@k (default: whole split)")
+    parser.add_argument("--systems", nargs="+", choices=SYSTEMS, default=list(SYSTEMS))
+    parser.add_argument("--ks", type=int, nargs="+", default=[1, 5, 10])
+    parser.add_argument("--max-calls", type=int, default=None, help="stop B2/B3 after this many Groq requests")
+    parser.add_argument("--yes", action="store_true", help="do not ask before using Groq quota")
+    args = parser.parse_args(argv)
+
+    if not args.data.exists():
+        print(f"No labeled data at {args.data}. Run: python -m eval.build_dataset", file=sys.stderr)
+        return 2
+    if args.rows < 1:
+        parser.error("--rows must be positive")
+    command, arguments = _command(argv)
+    rows = load_split(args.data, args.split, limit=args.rows)
+    preds = predictors or {"b1": b1_predict, "b2": b2_predict, "b3": b3_predict}
+    valid = valid_ids if valid_ids is not None else active_ids()
+    results: dict = {}
+    groq_calls = 0
+    print(f"Command: {command}")
+
+    if "recall" in args.systems:
+        recall_rows = load_split(args.data, args.split, limit=args.recall_rows)
+        rec = recall_at_k.recall_at_k(recall_rows, args.ks, search=(predictors or {}).get("search"))
+        results["recall"] = {k: v for k, v in rec.items() if k != "per_query"}
+        print(f"recall@k done on {rec['n']} rows")
+    if "b1" in args.systems:
+        results["b1"] = run_system("b1", rows, preds["b1"], valid)
+        print(f"B1 done on {results['b1']['rows_done']} rows")
+
+    llm_systems = [s for s in LLM_SYSTEMS if s in args.systems]
+    if llm_systems:
+        estimate = estimate_calls(llm_systems, len(rows))
+        cap = f", capped at {args.max_calls}" if args.max_calls else ""
+        print(f"{'/'.join(llm_systems).upper()} on {len(rows)} rows: up to about {estimate} Groq requests "
+              f"before cache hits{cap}. Groq requests in the ledger so far: {ledger_total()}.")
+        go = args.yes
+        if not go:
+            if not config.LLM_MODEL or not os.getenv("GROQ_API_KEY"):
+                print("Set LLM_MODEL and GROQ_API_KEY before running B2/B3.", file=sys.stderr)
+                return 2
+            try:
+                go = confirm("Run B2/B3 using Groq quota? [y/N] ").strip().lower() in {"y", "yes"}
+            except (EOFError, KeyboardInterrupt):
+                go = False
+        if go:
+            with count_groq_calls("eval.run_eval", limit=args.max_calls) as counter:
+                for name in llm_systems:
+                    results[name] = run_system(name, rows, preds[name], valid)
+                    print(f"{name.upper()} done on {results[name]['rows_done']} rows, Groq requests so far {counter.calls}")
+            groq_calls = counter.calls
+        else:
+            print("Skipped B2/B3.")
+
+    stamp = datetime.now().astimezone()
+    out_dir = Path(results_dir or config.EVAL_RESULTS_DIR)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / f"eval_{stamp:%Y%m%d-%H%M%S}.json"
+    payload = {
+        "command": command, "argv": arguments, "date": stamp.isoformat(timespec="seconds"),
+        "data_path": str(args.data), "split": args.split, "rows_requested": args.rows,
+        "attack_version": config.ATTACK_VERSION, "embedding_model": config.EMBEDDING_MODEL,
+        "llm_model": config.LLM_MODEL, "llm_cache": config.LLM_CACHE, "groq_calls": groq_calls,
+        "results": results,
+    }
+    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(format_table(results))
+    print(f"Groq requests in this run: {groq_calls}")
+    print(f"Saved: {path}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
