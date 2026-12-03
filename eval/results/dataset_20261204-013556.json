@@ -1,0 +1,19 @@
+{
+  "command": "python -m eval.build_dataset",
+  "date": "2026-12-04T01:35:56",
+  "out": "C:\\DEV\\projects\\LLMs_project_ttp_mapper\\multiagent-ttp-mapper\\eval\\data\\labeled.jsonl",
+  "attack_version": "20.1",
+  "seed": 548,
+  "test_fraction": 0.2,
+  "min_chars": 60,
+  "max_chars": 400,
+  "rows": 13968,
+  "test": 2794,
+  "dev": 11174,
+  "multi_label_rows": 80,
+  "distinct_gold_ids": 612,
+  "dropped": {
+    "length": 3565,
+    "technique_id_in_text": 11
+  }
+}
