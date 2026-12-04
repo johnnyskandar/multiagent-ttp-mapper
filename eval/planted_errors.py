@@ -168,6 +168,8 @@ def evaluate_cases(cases: list[PlantedCase]) -> dict:
         except RateLimitWaitTooLong:
             stopped = "Groq Retry-After exceeded the configured wait cap."
             break
+        except Exception as exc:  # a provider error on one case is that case's execution error
+            update = {"rejections": [], "accepted_mappings": [], "error": f"{type(exc).__name__}: {exc}"[:300]}
         rejection = next(iter(update["rejections"]), None)
         actual = rejection.reason.value if rejection else None
         error = update.get("error")
