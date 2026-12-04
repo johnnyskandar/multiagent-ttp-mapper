@@ -78,4 +78,7 @@ def main(argv: list[str] | None = None, *, results_dir: Path | None = None, name
 
 
 if __name__ == "__main__":
+    from attack_mapper.utils.console import use_utf8_console
+
+    use_utf8_console()
     raise SystemExit(main())

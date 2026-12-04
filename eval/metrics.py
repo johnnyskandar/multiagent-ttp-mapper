@@ -13,11 +13,22 @@ Definitions, per row (one report or one sentence):
   zero denominator is reported as 0.0 for one row; micro averages use summed counts.
 - Hallucinated ID: a predicted ID that is not an active ATT&CK technique ID (unknown,
   malformed, revoked or deprecated). Rate = hallucinated predictions / all predictions.
+
+Validator metrics (B3, and B2 where they apply), counted per mapping, not per unique ID:
+- Hallucinated-ID rate before the Validator: Mapper first-pass proposals whose ID is not an
+  active technique / all first-pass proposals.
+- Hallucinated-ID rate after the Validator: the same over accepted mappings.
+- Evidence validity: accepted mappings whose evidence quote occurs in the row text / all
+  accepted mappings. Same check as tools/quote.py: whitespace folded, case-sensitive.
+B2 has no Validator and no quotes: "before" is its raw ID list, "after" and evidence are "n/a".
 """
 
 from collections.abc import Iterable, Mapping
 
+from attack_mapper.tools.quote import normalize_whitespace
+
 LEVELS = ("strict", "parent")
+NA = "n/a"
 
 
 def normalize_ids(ids: Iterable[str] | None) -> set[str]:
@@ -82,6 +93,71 @@ def aggregate(rows: Iterable[Mapping], valid_ids: Iterable[str] | None = None) -
         bad = sum(len(hallucinated_ids(r.get("predicted"), valid)) for r in rows)
         out["hallucination"] = {"hallucinated": bad, "predicted": total, "rate": _ratio(bad, total)}
     return out
+
+
+def quote_found(quote: str | None, text: str | None) -> bool:
+    """tools/quote.py's check: the whitespace-folded quote occurs in the whitespace-folded text."""
+    if not isinstance(quote, str) or not isinstance(text, str):
+        return False
+    folded = normalize_whitespace(quote)
+    return bool(folded) and folded in normalize_whitespace(text)
+
+
+def annotate_mappings(mappings: Iterable[Mapping], text: str, valid_ids: Iterable[str], quotes: bool) -> list[dict]:
+    """Per-mapping records {behavior_index, technique_id, evidence_quote, active[, quote_found]}."""
+    valid = normalize_ids(valid_ids)
+    out = []
+    for m in mappings:
+        tid = str(m.get("technique_id", "")).strip().upper()
+        rec = {"behavior_index": m.get("behavior_index"), "technique_id": tid,
+               "evidence_quote": m.get("evidence_quote"), "active": tid in valid}
+        if quotes:
+            rec["quote_found"] = quote_found(m.get("evidence_quote"), text)
+        out.append(rec)
+    return out
+
+
+def _flag_rate(records: list[dict], flag: str, bad_when: bool) -> dict:
+    total = len(records)
+    count = sum(1 for r in records if bool(r.get(flag)) is bad_when)
+    return {"count": count, "total": total, "rate": _ratio(count, total)}
+
+
+def validator_metrics(system: str, per_row: Iterable[Mapping]) -> dict:
+    """Hallucination before and after the Validator and evidence validity, from annotated rows.
+
+    Uses only the per-row records (first_pass, accepted, predicted, hallucinated), so shards can
+    be merged and re-scored without the ATT&CK index.
+    """
+    rows = list(per_row)
+    if system == "b3":
+        first = [m for r in rows for m in r.get("first_pass") or []]
+        accepted = [m for r in rows for m in r.get("accepted") or []]
+        before = _flag_rate(first, "active", False)
+        after = _flag_rate(accepted, "active", False)
+        evidence = _flag_rate(accepted, "quote_found", True)
+        return {
+            "hallucination_before_validator": {"hallucinated": before["count"], "proposals": before["total"], "rate": before["rate"]},
+            "hallucination_after_validator": {"hallucinated": after["count"], "accepted": after["total"], "rate": after["rate"]},
+            "evidence_validity": {"found": evidence["count"], "quotes": evidence["total"], "rate": evidence["rate"]},
+        }
+    if system == "b2":
+        bad = sum(len(r.get("hallucinated") or []) for r in rows)
+        total = sum(len(normalize_ids(r.get("predicted"))) for r in rows)
+        return {
+            "hallucination_before_validator": {"hallucinated": bad, "proposals": total, "rate": _ratio(bad, total)},
+            "hallucination_after_validator": NA,  # no Validator
+            "evidence_validity": NA,  # B2 returns IDs only, no quotes
+        }
+    return {"hallucination_before_validator": NA, "hallucination_after_validator": NA, "evidence_validity": NA}
+
+
+def hallucination_from_rows(per_row: Iterable[Mapping]) -> dict:
+    """The aggregate() hallucination block, recomputed from per-row "hallucinated" lists."""
+    rows = list(per_row)
+    bad = sum(len(r.get("hallucinated") or []) for r in rows)
+    total = sum(len(normalize_ids(r.get("predicted"))) for r in rows)
+    return {"hallucinated": bad, "predicted": total, "rate": _ratio(bad, total)}
 
 
 def round_metrics(value, digits: int = 4):
