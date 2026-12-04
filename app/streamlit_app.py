@@ -24,6 +24,7 @@ st.set_page_config(page_title="ATT&CK Mapper", page_icon=":material/shield:", la
 
 from langchain_core.messages import messages_from_dict, messages_to_dict  # noqa: E402
 
+from app import assistant  # noqa: E402
 from app import components as ui  # noqa: E402
 from app.store import Chat, ChatStore, FollowUpTurn, Trace  # noqa: E402
 from app.titles import fallback_title, make_title  # noqa: E402
@@ -224,6 +225,61 @@ def ask_followup(chat: Chat, question: str) -> None:
     st.rerun()
 
 
+NEW_CONVERSATION = "New conversation"
+
+
+def reply_in_chat(chat: Chat | None, text: str, intent: "assistant.Intent") -> None:
+    """Answer a non-report message: greeting, off-topic and attack requests get fixed text
+    (no LLM call); a security question gets one assistant answer. `chat` is the chat to append
+    to (an assistant chat, or a report chat for a greeting); None starts a new assistant chat."""
+    store = get_store()
+    Intent = assistant.Intent
+    # A Q&A chat is named after its first security question (first words, no LLM title call).
+    if chat is None:
+        title = fallback_title(text) if intent is Intent.SECURITY else NEW_CONVERSATION
+        chat = store.create("", title, kind="assistant")
+    elif chat.kind == "assistant" and chat.title == NEW_CONVERSATION and intent is Intent.SECURITY:
+        chat = store.update(chat.id, title=fallback_title(text)) or chat
+    st.session_state["active"] = chat.id
+    render_chat(chat)
+    with st.chat_message("user"):
+        st.markdown(text)
+
+    turn = FollowUpTurn(kind=intent.value, question=text, status="complete")
+    if intent is Intent.GREETING:
+        turn.answer = assistant.canned_reply(text)
+    elif intent is Intent.OFF_TOPIC:
+        turn.answer = assistant.SCOPE_REPLY
+    elif intent is Intent.ATTACK:
+        turn.status, turn.error = "error", ui.REFUSAL_ERROR
+    else:
+        history = [(t.question, t.answer) for t in chat.followups if t.kind == "security" and t.answer]
+        events: list[list] = [["route", "classify_input", "security_assistant", 0, {}]]
+        started = time.monotonic()
+        with st.chat_message("assistant", avatar=":material/shield:"):
+            progress = (
+                st.status(ui.NODE_LABELS["security_assistant"], expanded=False) if dev_mode()
+                else st.spinner("Answering...")
+            )
+            with progress:
+                try:
+                    result = assistant.answer_security_question(text, history)
+                    turn.answer = result.answer.answer
+                    turn.cited_technique_ids = result.answer.cited_technique_ids
+                    keys = ["answer", "cited_technique_ids"] + (["retrieval"] if result.used_tools else [])
+                    events.append(["node", "security_assistant", keys])
+                    messages = result.messages
+                except Exception as exc:  # rate limit, config or provider error: one line, no traceback
+                    turn.status, turn.error = "error", error_line(exc)
+                    events.append(["error", turn.error])
+                    messages = []
+        turn.trace = Trace(
+            events=events, messages=messages_to_dict(messages), duration_s=round(time.monotonic() - started, 2)
+        )
+    store.add_followup(chat.id, turn)
+    st.rerun()
+
+
 # rendering ---------------------------------------------------------------------
 
 
@@ -237,11 +293,23 @@ def render_report_bubble(chat: Chat) -> None:
                 st.html(f'<div class="report-full">{ui.esc(chat.report_text)}</div>')
 
 
-def render_under_the_hood(trace: Trace | None, chat: Chat) -> None:
+def render_under_the_hood(trace: Trace | None, chat: Chat, graph_run: bool = True) -> None:
+    """Developer-mode details of one run. graph_run=False (assistant answers): Pipeline and
+    Messages only, because those answers do not go through the graph or its checkpoint."""
     if trace is None or not dev_mode():
         return
     live = get_store().is_live(chat)
     with st.expander("Under the hood", icon=":material/account_tree:"):
+        if not graph_run:
+            pipeline, messages = st.tabs(["Pipeline", "Messages"])
+            with pipeline:
+                st.html(ui.timeline_html(trace.events))
+                st.caption(f"Run time {trace.duration_s:.1f} s. Routed by rules in app/assistant.py, outside the graph.")
+            with messages:
+                msgs = messages_from_dict(trace.messages)
+                st.caption(f"{len(msgs)} messages produced by this answer (not part of a graph thread).")
+                st.html(ui.messages_html(msgs))
+            return
         pipeline, messages, state_tab, graph_tab = st.tabs(["Pipeline", "Messages", "State", "Graph"])
         with pipeline:
             st.html(ui.timeline_html(trace.events))
@@ -292,20 +360,24 @@ def render_followup(chat: Chat, i: int, turn: FollowUpTurn) -> None:
         st.markdown(turn.question)
     with st.chat_message("assistant", avatar=":material/shield:"):
         kind = ui.outcome(turn.status, turn.error)
-        if turn.answer:
+        if turn.kind == "off_topic":
+            st.html(ui.banner_html("info", "Outside my scope", turn.answer or assistant.SCOPE_REPLY))
+        elif turn.answer:
             st.markdown(turn.answer)
             if turn.cited_technique_ids:
                 st.html("".join(ui.id_chip(t) for t in turn.cited_technique_ids))
         elif kind == "refused":
             st.html(ui.banner_html("refusal", "Request refused", ui.REFUSAL_MESSAGE))
         else:
-            st.html(ui.banner_html("error", "No answer", turn.error or "The follow-up did not finish."))
-        render_under_the_hood(turn.trace, chat)
+            st.html(ui.banner_html("error", "No answer", turn.error or "The answer did not finish."))
+        if turn.kind in ("followup", "security"):
+            render_under_the_hood(turn.trace, chat, graph_run=turn.kind == "followup")
 
 
 def render_chat(chat: Chat) -> None:
-    render_report_bubble(chat)
-    render_result(chat)
+    if chat.kind == "report":
+        render_report_bubble(chat)
+        render_result(chat)
     for i, turn in enumerate(chat.followups):
         render_followup(chat, i, turn)
 
@@ -319,8 +391,8 @@ def render_welcome() -> None:
         "<li><b>Mapper</b> picks an ATT&amp;CK technique for each behavior from vector retrieval.</li>"
         "<li><b>Validator</b> checks every ID and evidence quote; rejections loop back to the Mapper.</li>"
         "<li><b>Advisor</b> writes the report with retrieved mitigations and detection hints.</li></ol>"
-        '<div class="statusline">Paste a threat report below or pick a sample in the sidebar. '
-        "Defensive use only.</div></div>"
+        '<div class="statusline">Paste a threat report below or pick a sample in the sidebar. You can also '
+        "ask a security question, such as how to detect or mitigate a technique. Defensive use only.</div></div>"
     )
 
 
@@ -361,7 +433,8 @@ def render_sidebar(store: ChatStore, active: str | None) -> None:
                     st.session_state["active"] = None
                 st.rerun()
             kind = ui.outcome(chat.status, chat.error)
-            readonly = "" if store.is_live(chat) else ui.badge("readonly", "read-only")
+            # Assistant chats live entirely in the store, so they never become read-only.
+            readonly = "" if store.is_live(chat) or chat.kind == "assistant" else ui.badge("readonly", "read-only")
             st.html(f'<div class="chat-meta">{ui.esc(ui.rel_time(chat.created_at))} {ui.badge(kind)} {readonly}</div>')
 
         if dev_mode():
@@ -397,19 +470,32 @@ def main() -> None:
     can_follow_up = bool(active_chat and active_chat.final_report and store.is_live(active_chat))
     read_only = bool(active_chat and active_chat.final_report and not store.is_live(active_chat))
 
+    in_assistant_chat = bool(active_chat and active_chat.kind == "assistant")
     if read_only:
         placeholder = "Read-only chat from an earlier session. Click New analysis to start again."
     elif can_follow_up:
         placeholder = "Ask a follow-up question about this report..."
+    elif in_assistant_chat:
+        placeholder = "Ask another security question, or paste a threat report..."
     else:
-        placeholder = "Paste a threat report to analyze..."
+        placeholder = "Paste a threat report or ask a security question..."
     prompt = st.chat_input(placeholder, disabled=read_only, key="chat-input")
 
-    if prompt and can_follow_up:
-        ask_followup(active_chat, prompt)
-        return
     if prompt:
-        pending = (prompt, None)
+        intent = assistant.classify_input(prompt)
+        if can_follow_up:
+            # Inside a report chat only pleasantries are intercepted: a short question without
+            # security words ("Which one matters most?") is still a valid follow-up there.
+            if intent is assistant.Intent.GREETING:
+                reply_in_chat(active_chat, prompt, intent)
+            else:
+                ask_followup(active_chat, prompt)
+            return
+        if intent is assistant.Intent.REPORT:
+            pending = (prompt, None)
+        else:
+            reply_in_chat(active_chat if in_assistant_chat else None, prompt, intent)
+            return
     if pending:
         st.session_state["active"] = None
         start_analysis(*pending)

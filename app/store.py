@@ -42,6 +42,10 @@ class Trace(BaseModel):
 
 
 class FollowUpTurn(BaseModel):
+    """One question and reply. kind: "followup" (graph follow-up on a report), "security"
+    (assistant LLM answer), "greeting", "off_topic" or "attack" (fixed replies, no LLM)."""
+
+    kind: str = "followup"
     question: str
     answer: str | None = None
     cited_technique_ids: list[str] = Field(default_factory=list)
@@ -52,8 +56,11 @@ class FollowUpTurn(BaseModel):
 
 
 class Chat(BaseModel):
-    id: str  # = LangGraph thread_id
+    id: str  # = LangGraph thread_id for report chats
     title: str
+    # "report": a threat report analysis (graph thread); "assistant": questions and answers only,
+    # kept entirely in this store, so it stays usable after a restart.
+    kind: str = "report"
     created_at: str = Field(default_factory=now_iso)
     status: str = "running"
     source: str | None = None  # sample file name, or None for pasted text
@@ -131,10 +138,13 @@ class ChatStore:
         title: str,
         source: str | None = None,
         force_bad_mapping: bool = False,
+        kind: str = "report",
     ) -> Chat:
         chat = Chat(
             id=f"chat-{uuid.uuid4().hex[:12]}",
             title=title,
+            kind=kind,
+            status="running" if kind == "report" else "assistant",
             source=source,
             report_text=report_text,
             force_bad_mapping=force_bad_mapping,

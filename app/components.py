@@ -25,6 +25,7 @@ NODE_LABELS = {
     "followup": "Answering the follow-up question",
     "no_results": "No attacker behaviors found",
     "refusal": "Safety check: request refused",
+    "security_assistant": "Answering as a defensive security assistant",
 }
 # Fixed edges of the graph (graph.py): which node always runs after this one.
 NEXT_NODE = {"mapper": "validator"}
@@ -55,6 +56,7 @@ STATUS_BADGES = {
     "refused": ("refused", "Refused"),
     "error": ("error", "Error"),
     "running": ("running", "Running"),
+    "assistant": ("qa", "Q&A"),
 }
 
 IOC_LABELS = {

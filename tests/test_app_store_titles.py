@@ -74,6 +74,17 @@ def test_corrupt_file_is_moved_aside(tmp_path):
     assert (tmp_path / "chats.json.corrupt").exists()
 
 
+def test_assistant_chats_and_turn_kinds(tmp_path):
+    store = ChatStore(tmp_path / "chats.json", process_id="p1")
+    chat = store.create("", "What is zero trust", kind="assistant")
+    assert chat.kind == "assistant" and chat.status == "assistant" and chat.report_text == ""
+    store.add_followup(chat.id, FollowUpTurn(kind="greeting", question="hi", answer="Hi!", status="complete"))
+    assert store.get(chat.id).followups[0].kind == "greeting"
+    # records written before these fields existed load as report chats and follow-up turns
+    old = Chat.model_validate({"id": "c", "title": "t", "followups": [{"question": "q"}]})
+    assert old.kind == "report" and old.followups[0].kind == "followup"
+
+
 def test_chat_round_trips_through_json():
     chat = Chat(id="chat-1", title="t", followups=[FollowUpTurn(question="q")])
     assert Chat.model_validate_json(chat.model_dump_json()) == chat

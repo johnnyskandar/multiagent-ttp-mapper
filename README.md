@@ -120,6 +120,13 @@ A chat-style Streamlit interface over the same graph (`app/`). After the setup a
 It opens at http://localhost:8501.
 
 - Paste a threat report into the chat box, or pick one in the sidebar under **Try a sample** (the `data/cisa/` excerpts and the `data/demo/` inputs).
+- Other messages are sorted by simple rules in `app/assistant.py`, never by the LLM:
+  - Greetings and thanks get a short fixed reply that explains what the app does.
+  - Off-topic questions get a polite scope message.
+  - Requests for attack help get the same refusal text as the graph.
+  - General security questions (concepts, defenses, ATT&CK techniques) get an answer from the LLM acting as a defensive security assistant. It calls `retrieve_techniques` and `retrieve_mitigations` first when the question names a technique, behavior or mitigation, and it only cites technique IDs that retrieval returned or that exist in the offline ATT&CK index.
+
+  These question-and-answer chats are saved in the chat list with a Q&A badge and keep working after a restart. Inside a report chat, everything except a greeting goes to the graph's Follow-up agent.
 - The **Developer mode** toggle at the bottom of the sidebar is off by default. Off, a run shows a single "Analyzing report..." spinner, and the Under the hood tabs and the Force bad mapping toggle are hidden. Turn it on to see everything below. Each run is recorded either way, so turning it on later still shows the pipeline of earlier runs.
 - In developer mode, a live step list shows each agent while the graph runs, with the state keys it updated and every routing decision, including the Validator's retry loop.
 - The answer shows one card per validated technique (linked to attack.mitre.org), with tactics, confidence, the evidence quote, mitigations and a detection hint. It also shows the IOCs and any unmapped behaviors, plus downloads as Markdown and JSON.
