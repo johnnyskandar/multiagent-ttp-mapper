@@ -31,7 +31,7 @@ from eval.llm_budget import count_groq_calls, ledger_total
 from eval.metrics import aggregate, round_metrics
 
 SYSTEMS = ("recall", "b1", "b2", "b3")
-LLM_SYSTEMS = ("b2", "b3")
+LLM_SYSTEMS = ("b3", "b2")  # B3 first: if the call cap stops the run, B2 is the one cut short
 # Upper estimates of Groq requests per row before cache hits and backoff retries.
 # B2: 2 tool-loop steps + up to 2 structured attempts. B3: Extractor 3, Mapper 3,
 # Validator 3, Advisor 3, plus one Mapper/Validator retry pass of 6.
