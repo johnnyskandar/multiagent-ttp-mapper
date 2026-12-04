@@ -136,7 +136,7 @@ It opens at http://localhost:8501.
 - The answer shows one card per validated technique (linked to attack.mitre.org), with tactics, confidence, the evidence quote, mitigations and a detection hint. It also shows the IOCs and any unmapped behaviors, plus downloads as Markdown and JSON.
 - **Under the hood** (developer mode) shows the node timeline, every message of the run (System, Human, AI tool call request, Tool result, AI response), the checkpoint from `graph.get_state(config).values`, and the graph itself.
 - After a report, type follow-up questions into the same chat. They run on the same thread id, through the MemorySaver.
-- **Advanced > Force bad mapping (demo)**, shown in developer mode, plants the fake ID T9999, so you can watch the Validator reject it and the graph loop back to the Mapper.
+- **Advanced > Force bad mapping (demo)**, set in developer mode, plants the fake ID T9999, so you can watch the Validator reject it and the graph loop back to the Mapper. It stays on when you turn developer mode off (the sidebar then says so), so a demo can be run in the analyst view.
 
 The chat list is saved in `app_data/chats.json` (gitignored). The MemorySaver lives in memory, so after a restart the old chats are read-only: you can view them, but follow-up questions need a new analysis. Every run calls `run.stream_report`, which uses the same graph and MemorySaver as the CLI. With `LLM_CACHE=1`, a report that has already been analyzed replays from `llm_cache/`. Each new chat makes one short extra Groq call for its title, and falls back to the file name or the first words of the report if that call fails.
 

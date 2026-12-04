@@ -174,8 +174,9 @@ def start_analysis(text: str, source: str | None) -> None:
     except InputError as exc:
         st.session_state["flash"] = ("error", str(exc))
         st.rerun()
-    # The demo control only exists in developer mode; never apply it while hidden.
-    force = dev_mode() and bool(st.session_state.get("force_bad"))
+    # Set in developer mode; it keeps its value (and applies) while developer mode is off, so a demo
+    # can be recorded in the analyst view. The sidebar then shows that it is on.
+    force = bool(st.session_state.get("force_bad"))
     chat = store.create(text, fallback_title(text, source), source=source, force_bad_mapping=force)
     st.session_state["active"] = chat.id
     render_report_bubble(chat)
@@ -454,10 +455,14 @@ def render_sidebar(store: ChatStore, active: str | None) -> None:
         if dev_mode():
             with st.expander("Advanced", icon=":material/tune:"):
                 st.toggle(
-                    "Force bad mapping (demo)", key="force_bad",
-                    help="The Mapper's first answer gets the fake ID T9999, so the Validator rejects it and the graph loops back.",
+                    "Force bad mapping (demo)", key="force_bad", persist_state="page",
+                    help="The Mapper's first answer gets the fake ID T9999, so the Validator rejects it and the graph loops back. "
+                    "It stays on when you turn developer mode off.",
                 )
                 st.caption(f"Model: {config.LLM_MODEL or 'not set'} on Groq. LLM cache: {'on' if config.LLM_CACHE else 'off'}.")
+
+        elif st.session_state.get("force_bad"):
+            st.caption(":material/science: Force bad mapping is on (set in developer mode).")
 
         st.divider()
         st.toggle(
