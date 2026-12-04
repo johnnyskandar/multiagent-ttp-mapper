@@ -133,18 +133,30 @@ def scenario_6() -> None:
     from eval.run_eval import format_table
 
     banner("6. Evaluation results (eval/results/)")
-    path = newest("eval_*.json")
-    if path is None:
+    files = sorted(config.EVAL_RESULTS_DIR.glob("eval_*.json"))
+    if not files:
         print("No eval results yet. Run: python -m eval.run_eval")
         return
-    saved = json.loads(path.read_text(encoding="utf-8"))
-    print(f"File: {path.name}\nCommand: {saved['command']}\nModel: {saved['llm_model']}, ATT&CK {saved['attack_version']}, "
-          f"Groq requests in that run: {saved['groq_calls']}\n")
-    results = saved["results"]
-    if "recall" in results:  # JSON turned the k keys into strings
-        rec = results["recall"]
-        rec["hit_at_k"] = {lvl: {int(k): v for k, v in d.items()} for lvl, d in rec["hit_at_k"].items()}
-    print(format_table(results))
+    for path in files:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        print(f"\n{path.name}  ({saved['command']}, Groq requests {saved['groq_calls']})")
+        results = saved["results"]
+        if "recall" in results:  # JSON turned the k keys into strings
+            rec = results["recall"]
+            rec["hit_at_k"] = {lvl: {int(k): v for k, v in d.items()} for lvl, d in rec["hit_at_k"].items()}
+        print(format_table(results))
+    cisa = newest("cisa_*.json")
+    if cisa:
+        c = json.loads(cisa.read_text(encoding="utf-8"))
+        s = c["summary"]["strict"]["micro"]
+        print(f"\nCISA excerpts, full graph ({c['reports_done']} reports, {cisa.name}): strict P/R/F1 "
+              f"{s['precision']:.3f}/{s['recall']:.3f}/{s['f1']:.3f}")
+    planted = newest("planted_errors_*.json")
+    if planted:
+        p = json.loads(planted.read_text(encoding="utf-8"))
+        o, cl = p["overall"], p["clean"]
+        print(f"Validator on planted errors ({planted.name}): caught {o['caught']}/{o['evaluated']}, "
+              f"false rejections {cl['rejected']}/{cl['evaluated']} correct mappings")
     print("\nB1 = retrieval top-1 (no LLM), B2 = one LLM agent + retrieval (no graph), "
           "B3 = full multi-agent graph. halluc. = predicted IDs that are not active ATT&CK techniques.")
 

@@ -83,6 +83,9 @@ def format_table(results: dict) -> str:
         r = results.get(name)
         if not r:
             continue
+        if not r["rows_done"]:
+            lines.append(f"{name:<7} {0:>5}  not run: {(r.get('stopped') or 'no rows finished')[:90]}")
+            continue
         m = r["metrics"]
         lines.append(
             f"{name:<7} {r['rows_done']:>5} {m['strict']['micro']['precision']:>9.3f} "
