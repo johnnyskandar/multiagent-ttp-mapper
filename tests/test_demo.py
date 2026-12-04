@@ -65,6 +65,15 @@ def test_all_scenarios_run_offline(tmp_path, monkeypatch, capsys):
     assert "T9999 in final report: False" in out
 
 
+def test_force_bad_mapping_flag_reaches_scenarios_1_and_4(capsys):
+    assert run_demo.main(["--scenario", "1", "4", "--force-bad-mapping", "--no-messages"]) == 0
+    out = capsys.readouterr().out
+    scenario_1 = out.split("4. Follow-up")[0]
+    # T9999 planted on the first Mapper pass, rejected by the Validator, then the loop back
+    assert scenario_1.count("[node] mapper ") == 2
+    assert "4. Follow-up" in out and "Conversation history kept" in out
+
+
 def _result_file(path, command, f1):
     path.write_text(json.dumps({
         "command": command, "groq_calls": 3,

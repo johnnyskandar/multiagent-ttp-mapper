@@ -5,6 +5,7 @@ OWNER: P4.
     python -m demo.run_demo                 # all six scenarios
     python -m demo.run_demo --scenario 1 4  # only some
     python -m demo.run_demo --report bianlian --no-messages --pause
+    python -m demo.run_demo --force-bad-mapping   # scenarios 1 and 4 on the cached black_basta run
 
 Scenarios:
   1  Happy path on a CISA excerpt: streamed node updates, full message log, FinalReport,
@@ -64,9 +65,9 @@ def compare_with_truth(state: AgentState, report: DemoReport) -> None:
           f"parent P/R/F1 = {parent['precision']:.2f}/{parent['recall']:.2f}/{parent['f1']:.2f}")
 
 
-def scenario_1(report: DemoReport, messages: bool) -> None:
+def scenario_1(report: DemoReport, messages: bool, force: bool = False) -> None:
     banner(f"1. Happy path: {report.name} ({report.source})")
-    state = run_report(report.text, thread("happy"), stream=True)
+    state = run_report(report.text, thread("happy"), force_bad_mapping=force, stream=True)
     if messages:
         print("\n--- message log (System, Human, AI tool-call request, Tool result, AI reply) ---")
         print_messages(state.messages)
@@ -93,10 +94,10 @@ def scenario_3() -> None:
     print(f"[{state.messages[-1].name}] {state.messages[-1].content}")
 
 
-def scenario_4(report: DemoReport) -> None:
+def scenario_4(report: DemoReport, force: bool = False) -> None:
     banner("4. Follow-up questions on the same thread_id (MemorySaver checkpoint)")
     tid = thread("followup")
-    run_report(report.text, tid)
+    run_report(report.text, tid, force_bad_mapping=force)
     values = GRAPH.get_state({"configurable": {"thread_id": tid}}).values
     ids = [e.technique_id for e in values["final_report"].entries]
     print(f"get_state(thread_id={tid!r}):")
@@ -170,6 +171,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--report", default="black_basta", help="data/cisa/<name>.txt for scenarios 1, 2 and 4")
     parser.add_argument("--no-messages", action="store_true", help="skip the full message log in scenario 1")
     parser.add_argument("--pause", action="store_true", help="wait for Enter between scenarios (for recording)")
+    parser.add_argument("--force-bad-mapping", action="store_true",
+                        help="also plant T9999 in scenarios 1 and 4 (black_basta with this flag replays from the LLM cache)")
     args = parser.parse_args(argv)
     # Model text can contain characters the Windows console code page cannot print (e.g. arrows).
     if hasattr(sys.stdout, "reconfigure"):
@@ -177,10 +180,10 @@ def main(argv: list[str] | None = None) -> int:
 
     report = load_report(config.CISA_DIR / f"{args.report}.txt")
     steps = {
-        1: lambda: scenario_1(report, not args.no_messages),
+        1: lambda: scenario_1(report, not args.no_messages, args.force_bad_mapping),
         2: lambda: scenario_2(report),
         3: scenario_3,
-        4: lambda: scenario_4(report),
+        4: lambda: scenario_4(report, args.force_bad_mapping),
         5: scenario_5,
         6: scenario_6,
     }
