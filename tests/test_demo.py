@@ -65,6 +65,33 @@ def test_all_scenarios_run_offline(tmp_path, monkeypatch, capsys):
     assert "T9999 in final report: False" in out
 
 
+def _result_file(path, command, f1):
+    path.write_text(json.dumps({
+        "command": command, "groq_calls": 3,
+        "results": {"b1": {"rows_done": 2, "metrics": {
+            "strict": {"micro": {"precision": f1, "recall": f1, "f1": f1}},
+            "parent": {"micro": {"f1": f1}}, "hallucination": {"rate": 0.0}}}},
+    }), encoding="utf-8")
+
+
+def test_results_scenario_prefers_the_newest_merged_file(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(run_demo.config, "EVAL_RESULTS_DIR", tmp_path)
+    _result_file(tmp_path / "eval_20261204-084257.json", "python -m eval.run_eval --rows 8", 0.25)
+    _result_file(tmp_path / "merged_20261205-100000.json", "python -m eval.merge_results old", 0.4)
+    _result_file(tmp_path / "merged_20261205-120000.json", "python -m eval.merge_results a b c d", 0.6)
+    run_demo.main(["--scenario", "6"])
+    out = capsys.readouterr().out
+    assert "merged_20261205-120000.json" in out and "0.600" in out
+    assert "eval_20261204-084257.json" not in out and "merged_20261205-100000.json" not in out
+
+
+def test_results_scenario_falls_back_to_eval_files(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(run_demo.config, "EVAL_RESULTS_DIR", tmp_path)
+    _result_file(tmp_path / "eval_20261204-084257.json", "python -m eval.run_eval --rows 8", 0.25)
+    run_demo.main(["--scenario", "6"])
+    assert "eval_20261204-084257.json" in capsys.readouterr().out
+
+
 def test_results_scenario_without_files(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(run_demo.config, "EVAL_RESULTS_DIR", tmp_path)
     run_demo.main(["--scenario", "6"])

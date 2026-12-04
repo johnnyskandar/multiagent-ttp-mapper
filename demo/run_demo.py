@@ -133,7 +133,10 @@ def scenario_6() -> None:
     from eval.run_eval import format_table
 
     banner("6. Evaluation results (eval/results/)")
-    files = sorted(config.EVAL_RESULTS_DIR.glob("eval_*.json"))
+    # The newest merged shard result (eval/merge_results.py) is the reported one; the single-run
+    # eval_*.json files are shown only when no merged result exists yet.
+    merged = newest("merged_*.json")
+    files = [merged] if merged else sorted(config.EVAL_RESULTS_DIR.glob("eval_*.json"))
     if not files:
         print("No eval results yet. Run: python -m eval.run_eval")
         return
