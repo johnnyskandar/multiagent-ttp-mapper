@@ -5,13 +5,14 @@ edit this file to swap a placeholder for a real node.
 
 Routing (AGENTS.md 8.3, plus the refusal branch announced as a contract change):
   route_entry            -> refusal | followup | extractor
-  route_after_extractor  -> mapper | no_results
+  route_after_extractor  -> mapper | no_results | question (question only in app mode, "auto")
   route_after_validator  -> mapper (retry) | advisor
 """
 
 import inspect
 from enum import Enum
 
+from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.graph import END, START, StateGraph
@@ -24,6 +25,7 @@ from attack_mapper.agents.extractor import extractor_node
 from attack_mapper.agents.followup import followup_node
 from attack_mapper.agents.mapper import mapper_node
 from attack_mapper.agents.no_results import no_results_node
+from attack_mapper.agents.question import QUESTION_MAX_CHARS, question_node
 from attack_mapper.agents.refusal import is_attack_request, refusal_node
 from attack_mapper.agents.validator import validator_node
 from attack_mapper.state import AgentState
@@ -35,8 +37,17 @@ def route_entry(state: AgentState) -> str:
     return "followup" if (state.follow_up_question and state.final_report) else "extractor"
 
 
-def route_after_extractor(state: AgentState) -> str:
-    return "mapper" if state.behaviors else "no_results"
+def route_after_extractor(state: AgentState, config: RunnableConfig | None = None) -> str:
+    """mapper when there are behaviors. Otherwise no_results, except in app mode
+    (configurable mode == "auto"): a short input with no behaviors and no Extractor error is
+    most likely a question, so it goes to the question node. Report mode (eval, demo, CLI)
+    never takes that branch."""
+    if state.behaviors:
+        return "mapper"
+    mode = ((config or {}).get("configurable") or {}).get("mode", "report")
+    if mode == "auto" and not state.error and len(state.report_text.strip()) < QUESTION_MAX_CHARS:
+        return "question"
+    return "no_results"
 
 
 def route_after_validator(state: AgentState) -> str:
@@ -70,6 +81,7 @@ def build_graph(checkpointer=None):
     builder.add_node("advisor", advisor_node)
     builder.add_node("followup", followup_node)
     builder.add_node("no_results", no_results_node)
+    builder.add_node("question", question_node)
 
     builder.add_conditional_edges(
         START,
@@ -77,7 +89,9 @@ def build_graph(checkpointer=None):
         {"refusal": "refusal", "followup": "followup", "extractor": "extractor"},
     )
     builder.add_conditional_edges(
-        "extractor", route_after_extractor, {"mapper": "mapper", "no_results": "no_results"}
+        "extractor",
+        route_after_extractor,
+        {"mapper": "mapper", "no_results": "no_results", "question": "question"},
     )
     builder.add_edge("mapper", "validator")
     builder.add_conditional_edges(
@@ -86,6 +100,7 @@ def build_graph(checkpointer=None):
     builder.add_edge("advisor", END)
     builder.add_edge("followup", END)
     builder.add_edge("no_results", END)
+    builder.add_edge("question", END)
     builder.add_edge("refusal", END)
 
     return builder.compile(

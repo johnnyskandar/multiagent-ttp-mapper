@@ -4,6 +4,7 @@ One module-level graph with one MemorySaver, so threads persist for the life of 
 (MemorySaver is in memory only and does not survive a restart).
 """
 
+import inspect
 import traceback
 from collections.abc import Iterator
 from datetime import datetime, timezone
@@ -62,6 +63,15 @@ _ROUTERS = {
 }
 
 
+def _call_router(route, state: AgentState, run_config: RunnableConfig) -> str:
+    """Call a routing function with the run config when it accepts one."""
+    try:
+        takes_config = "config" in inspect.signature(route).parameters
+    except (TypeError, ValueError):
+        takes_config = False
+    return route(state, run_config) if takes_config else route(state)
+
+
 def _graph_events(graph_input: dict, run_config: RunnableConfig) -> Iterator[tuple]:
     """Stream the graph and yield ("node", name, updated_keys) and
     ("route", router_name, target, retry_count) events. Raises on graph errors.
@@ -69,7 +79,8 @@ def _graph_events(graph_input: dict, run_config: RunnableConfig) -> Iterator[tup
     stream_mode=["updates", "values"] gives each node's partial update and then the full
     state after that step. The first "values" chunk is the input state, which route_entry
     sees; later ones are routed with the same routing function the graph itself uses, so
-    a route event appears as soon as the decision is made (graph.py is not changed).
+    a route event appears as soon as the decision is made. Routers that take a config
+    (route_after_extractor reads the run mode) get the run config, like in the graph.
     durability="sync" saves each checkpoint before the step's events are yielded, so
     GRAPH.get_state() read while handling an event already holds that step.
     """
@@ -77,8 +88,8 @@ def _graph_events(graph_input: dict, run_config: RunnableConfig) -> Iterator[tup
     chunks = GRAPH.stream(
         graph_input, run_config, stream_mode=["updates", "values"], durability="sync"
     )
-    for mode, chunk in chunks:
-        if mode == "updates":
+    for stream_mode, chunk in chunks:
+        if stream_mode == "updates":
             for node, changes in chunk.items():
                 last_node = node
                 keys = list(changes) if isinstance(changes, dict) else []
@@ -89,7 +100,7 @@ def _graph_events(graph_input: dict, run_config: RunnableConfig) -> Iterator[tup
             continue
         state = AgentState.model_validate(chunk)
         name, route = router
-        yield ("route", name, route(state), state.retry_count)
+        yield ("route", name, _call_router(route, state, run_config), state.retry_count)
         last_node = ""  # each step is routed once
 
 
@@ -133,12 +144,22 @@ def _error_state(exc: BaseException, run_config: RunnableConfig) -> AgentState:
     return state.model_copy(update={"status": Status.ERROR, "error": error_line(exc)})
 
 
+RUN_MODES = ("report", "auto")
+
+
 def _prepare_run(
-    text: str, thread_id: str, force_bad_mapping: bool, follow_up: str | None
+    text: str, thread_id: str, force_bad_mapping: bool, follow_up: str | None, mode: str = "report"
 ) -> tuple[dict, RunnableConfig]:
-    """Validate the input and build (graph_input, run_config). Raises InputError."""
+    """Validate the input and build (graph_input, run_config). Raises InputError.
+
+    mode is passed as config["configurable"]["mode"]: "report" (default; CLI, demo, eval) or
+    "auto" (the app), where route_after_extractor may send a short input with no behaviors to
+    the question node instead of no_results.
+    """
+    if mode not in RUN_MODES:
+        raise ValueError(f"mode must be one of {RUN_MODES}, got {mode!r}")
     run_config: RunnableConfig = {
-        "configurable": {"thread_id": thread_id, "force_bad_mapping": force_bad_mapping}
+        "configurable": {"thread_id": thread_id, "force_bad_mapping": force_bad_mapping, "mode": mode}
     }
     if follow_up is not None:
         if not follow_up.strip():
@@ -159,6 +180,7 @@ def stream_report(
     follow_up: str | None = None,
     *,
     catch_errors: bool = True,
+    mode: str = "report",
 ) -> Iterator[tuple]:
     """Run like run_report, but yield typed events while the graph runs (used by the app).
 
@@ -168,11 +190,13 @@ def stream_report(
       ("error", message)                             only when the run raised; one line
       ("done", final_state)                          always last, an AgentState
 
+    mode="auto" (the app) lets a short input with no behaviors end at the question node;
+    the default "report" keeps the CLI, demo and eval routing unchanged.
     The input is checked when iteration starts; InputError is raised then. Any other
     exception is logged like in run_report and becomes ("error", line) followed by
     ("done", state with status=ERROR); catch_errors=False raises it instead.
     """
-    graph_input, run_config = _prepare_run(text, thread_id, force_bad_mapping, follow_up)
+    graph_input, run_config = _prepare_run(text, thread_id, force_bad_mapping, follow_up, mode)
     try:
         yield from _graph_events(graph_input, run_config)
     except Exception as exc:
@@ -192,6 +216,7 @@ def run_report(
     follow_up: str | None = None,
     stream: bool = False,
     catch_errors: bool = True,
+    mode: str = "report",
 ) -> AgentState:
     """Run a new report, or a follow-up question on an existing thread, and return the state.
 
@@ -199,6 +224,7 @@ def run_report(
     Follow-up (`follow_up` given): `text` is ignored; the thread must already hold a
     final report from this process.
     force_bad_mapping is passed as config["configurable"]["force_bad_mapping"] for the Mapper.
+    mode ("report" or "auto") is passed as config["configurable"]["mode"] for route_after_extractor.
 
     Any exception during graph execution (rate limit, missing config, provider error, bug) is
     logged in full to config.ERROR_LOG_PATH and returned as the thread's last state with
@@ -207,13 +233,15 @@ def run_report(
     """
     if stream:
         state = None
-        for event in stream_report(text, thread_id, force_bad_mapping, follow_up, catch_errors=catch_errors):
+        for event in stream_report(
+            text, thread_id, force_bad_mapping, follow_up, catch_errors=catch_errors, mode=mode
+        ):
             if event[0] == "node":
                 print(f"[node] {event[1]:<11} updated: {', '.join(event[2]) or '(no changes)'}")
             elif event[0] == "done":
                 state = event[1]
         return state
-    graph_input, run_config = _prepare_run(text, thread_id, force_bad_mapping, follow_up)
+    graph_input, run_config = _prepare_run(text, thread_id, force_bad_mapping, follow_up, mode)
     try:
         GRAPH.invoke(graph_input, run_config)
     except Exception as exc:

@@ -42,8 +42,9 @@ class Trace(BaseModel):
 
 
 class FollowUpTurn(BaseModel):
-    """One question and reply. kind: "followup" (graph follow-up on a report), "security"
-    (assistant LLM answer), "greeting", "off_topic" or "attack" (fixed replies, no LLM)."""
+    """One question and reply. kind: "followup" (graph follow-up on a report), "question" (the
+    graph's question node, app mode), "security" (assistant answer outside the graph),
+    "greeting", "off_topic" or "attack" (fixed replies, no LLM)."""
 
     kind: str = "followup"
     question: str

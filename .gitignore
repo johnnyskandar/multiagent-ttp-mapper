@@ -260,3 +260,7 @@ data/attack/
 
 # Streamlit app chat list (app/store.py)
 app_data/
+
+# Local coding-agent tooling
+.agents/
+.claude/skills/
