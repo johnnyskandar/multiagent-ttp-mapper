@@ -1,0 +1,49 @@
+{
+  "command": "python -m eval.per_technique eval/results/eval_20261204-084257.json --min-support 10 --top 5",
+  "date": "2026-12-04T09:06:07",
+  "source_file": "eval\\results\\eval_20261204-084257.json",
+  "min_support": 10,
+  "results": {
+    "b1": {
+      "rows": 2794,
+      "techniques_with_support": 83,
+      "worst": [
+        {
+          "technique_id": "T1071.001",
+          "support": 41,
+          "hits": 0,
+          "recall": 0.0,
+          "name": "Web Protocols"
+        },
+        {
+          "technique_id": "T1005",
+          "support": 27,
+          "hits": 0,
+          "recall": 0.0,
+          "name": "Data from Local System"
+        },
+        {
+          "technique_id": "T1570",
+          "support": 13,
+          "hits": 0,
+          "recall": 0.0,
+          "name": "Lateral Tool Transfer"
+        },
+        {
+          "technique_id": "T1480",
+          "support": 12,
+          "hits": 0,
+          "recall": 0.0,
+          "name": "Execution Guardrails"
+        },
+        {
+          "technique_id": "T1553.002",
+          "support": 12,
+          "hits": 0,
+          "recall": 0.0,
+          "name": "Code Signing"
+        }
+      ]
+    }
+  }
+}
