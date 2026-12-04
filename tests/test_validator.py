@@ -125,11 +125,39 @@ def test_structured_output_failure_preserves_prior_acceptances(monkeypatch):
 
 
 def test_missing_semantic_verdict_fails_closed(monkeypatch):
+    # The proposal without a verdict is rejected (not accepted), and the run is not stopped.
     result = ValidationReport(accepted_indices=[404], rejections=[])
     monkeypatch.setattr(validator, "get_llm", lambda: FakeValidatorLLM(lambda _: result))
-    out = run(proposal())
-    assert not out["accepted_mappings"]
-    assert "No semantic verdict" in out["error"]
+    mapping = proposal()
+    out = run(mapping)
+    assert out["accepted_mappings"] == []
+    assert "error" not in out
+    assert out["rejections"] == [Rejection(
+        behavior_index=0, technique_id="T1566.001",
+        reason=RejectionReason.SEMANTIC_MISMATCH, detail="no semantic verdict returned",
+    )]
+    assert out["retry_count"] == 1
+    assert "no semantic verdict returned" in out["messages"][-1].content
+
+
+def test_partial_verdicts_keep_earlier_and_other_decisions(monkeypatch):
+    earlier = proposal(7, "T1204.002", EMAIL)
+    accepted = proposal(0)
+    mismatched = proposal(1, "T1486", TASK)
+    silent = proposal(2, "T1053.005", TASK)
+    result = ValidationReport(
+        accepted_indices=[0],
+        rejections=[Rejection(behavior_index=1, technique_id="T1486",
+                              reason=RejectionReason.SEMANTIC_MISMATCH, detail="Encryption is not described.")],
+    )
+    monkeypatch.setattr(validator, "get_llm", lambda: FakeValidatorLLM(lambda _: result))
+    out = run(accepted, mismatched, silent, accepted_mappings=[earlier], retry_count=0)
+    assert out["accepted_mappings"] == [earlier, accepted]  # earlier pass kept, new verdict applied
+    assert [(r.behavior_index, r.reason.value, r.detail) for r in out["rejections"]] == [
+        (1, "semantic_mismatch", "Encryption is not described."),
+        (2, "semantic_mismatch", "no semantic verdict returned"),
+    ]
+    assert "error" not in out and out["retry_count"] == 1
 
 
 def test_missing_index_is_an_error_not_a_false_unknown_id(monkeypatch):

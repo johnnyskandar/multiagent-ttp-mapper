@@ -21,6 +21,8 @@ from attack_mapper.tools.validate import validate_technique_id, validate_techniq
 AGENT = "validator"
 TOOL_STEPS = 3
 MAX_TRANSCRIPT_CHARS = 4000
+# Rejection detail for a proposal the model gave no semantic verdict for.
+NO_VERDICT_DETAIL = "no semantic verdict returned"
 
 
 def _rejection(mapping: Mapping, reason: RejectionReason, detail: str) -> Rejection:
@@ -142,7 +144,6 @@ def validator_node(state: AgentState) -> dict:
     }
     accepted_indices = set(verdicts.accepted_indices)
     accepted: list[Mapping] = []
-    undecided: list[int] = []
     for mapping in eligible:
         key = (mapping.behavior_index, mapping.technique_id.upper())
         if key in mismatches:
@@ -152,11 +153,7 @@ def validator_node(state: AgentState) -> dict:
         elif mapping.behavior_index in accepted_indices:
             accepted.append(mapping)
         else:
-            undecided.append(mapping.behavior_index)
-
-    if undecided:
-        return _finish(
-            state, [], rejections, messages,
-            error=f"No semantic verdict for behavior indices {undecided}.",
-        )
+            # Fail closed for this proposal only: it is not accepted, the other verdicts stand,
+            # and the retry loop gets a normal rejection instead of the whole run stopping.
+            rejections.append(_rejection(mapping, RejectionReason.SEMANTIC_MISMATCH, NO_VERDICT_DETAIL))
     return _finish(state, accepted, rejections, messages)
