@@ -11,7 +11,11 @@ cache (LLM_CACHE=1, the default) makes a repeated run free.
 Results, with the exact command and argument list, go to eval/results/eval_<timestamp>.json.
 
 Usage (from the repo root):
-    python -m eval.run_eval [--rows 20] [--systems recall b1 b2 b3] [--max-calls 300] [--yes]
+    python -m eval.run_eval [--rows 20] [--offset 0] [--systems recall b1 b2 b3] [--max-calls 300] [--yes]
+
+Sharding: --offset N --rows M takes test rows N to N+M-1 in the fixed file order of
+eval/data/labeled.jsonl, so several people can each run one shard on their own Groq key.
+Merge the shard files with: python -m eval.merge_results eval/results/eval_*.json
 """
 
 import argparse
@@ -28,7 +32,15 @@ from eval import recall_at_k
 from eval.baselines import STOP_ERRORS, b1_predict, b2_predict, b3_predict
 from eval.build_dataset import DEFAULT_OUT, load_split
 from eval.llm_budget import count_groq_calls, ledger_total
-from eval.metrics import aggregate, round_metrics
+from eval.metrics import (
+    NA,
+    aggregate,
+    annotate_mappings,
+    hallucinated_ids,
+    hallucination_from_rows,
+    round_metrics,
+    validator_metrics,
+)
 
 SYSTEMS = ("recall", "b1", "b2", "b3")
 LLM_SYSTEMS = ("b3", "b2")  # B3 first: if the call cap stops the run, B2 is the one cut short
@@ -56,28 +68,53 @@ def _command(argv: list[str] | None) -> tuple[str, list[str]]:
     return (subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)), args
 
 
-def run_system(name: str, rows: list[dict], predict, valid: set[str]) -> dict:
-    """Predict every row (stopping early on budget or long rate limit) and score them."""
+def annotate_row(record: dict, valid: set[str]) -> dict:
+    """Add the per-row flags the summary metrics are counted from (merge-friendly)."""
+    record["hallucinated"] = hallucinated_ids(record.get("predicted"), valid)
+    for key in ("first_pass", "accepted"):
+        if key in record:
+            record[key] = annotate_mappings(record[key], record["query"], valid, quotes=key == "accepted")
+    return record
+
+
+def score_rows(name: str, per_row: list[dict], valid: set[str] | None = None) -> dict:
+    """aggregate() plus the Validator metrics. Without valid IDs (merging shards), the
+    hallucination block is recomputed from the per-row "hallucinated" lists."""
+    scored = aggregate([{"predicted": r["predicted"], "gold": r["gold"]} for r in per_row], valid)
+    if valid is None:
+        scored["hallucination"] = hallucination_from_rows(per_row)
+    scored["validator"] = validator_metrics(name, per_row)
+    return round_metrics(scored)
+
+
+def run_system(name: str, rows: list[dict], predict, valid: set[str], offset: int = 0) -> dict:
+    """Predict every row (stopping early on budget or long rate limit) and score them.
+    Each row records its position in the split, so shards can be merged and checked."""
     per_row, stopped = [], None
-    for row in rows:
+    for position, row in enumerate(rows, start=offset):
         try:
             out = predict(row["query"])
         except STOP_ERRORS as exc:
             stopped = f"{type(exc).__name__}: {exc}"
             break
-        per_row.append({"row_id": row.get("row_id"), "query": row["query"], "gold": row["gold_ids"], **out})
-    scored = aggregate([{"predicted": r["predicted"], "gold": r["gold"]} for r in per_row], valid)
+        record = {"position": position, "row_id": row.get("row_id"), "query": row["query"],
+                  "gold": row["gold_ids"], **out}
+        per_row.append(annotate_row(record, valid))
     return {
         "system": name, "rows_planned": len(rows), "rows_done": len(per_row),
         "row_errors": sum(1 for r in per_row if r.get("error")), "stopped": stopped,
-        "metrics": round_metrics(scored), "per_row": per_row,
+        "metrics": score_rows(name, per_row, valid), "per_row": per_row,
     }
+
+
+def _rate(block) -> str:
+    return f"{block['rate']:.3f}" if isinstance(block, dict) else NA
 
 
 def format_table(results: dict) -> str:
     lines = [
         f"{'system':<7} {'rows':>5} {'P strict':>9} {'R strict':>9} {'F1 strict':>10} "
-        f"{'F1 parent':>10} {'halluc.':>8}",
+        f"{'F1 parent':>10} {'halluc.':>8} {'h.before':>9} {'h.after':>8} {'evidence':>9}",
     ]
     for name in ("b1", "b2", "b3"):
         r = results.get(name)
@@ -87,10 +124,13 @@ def format_table(results: dict) -> str:
             lines.append(f"{name:<7} {0:>5}  not run: {(r.get('stopped') or 'no rows finished')[:90]}")
             continue
         m = r["metrics"]
+        v = m.get("validator", {})
         lines.append(
             f"{name:<7} {r['rows_done']:>5} {m['strict']['micro']['precision']:>9.3f} "
             f"{m['strict']['micro']['recall']:>9.3f} {m['strict']['micro']['f1']:>10.3f} "
-            f"{m['parent']['micro']['f1']:>10.3f} {m['hallucination']['rate']:>8.3f}"
+            f"{m['parent']['micro']['f1']:>10.3f} {m['hallucination']['rate']:>8.3f} "
+            f"{_rate(v.get('hallucination_before_validator')):>9} {_rate(v.get('hallucination_after_validator')):>8} "
+            f"{_rate(v.get('evidence_validity')):>9}"
         )
     rec = results.get("recall")
     if rec:
@@ -105,6 +145,8 @@ def main(argv: list[str] | None = None, *, results_dir: Path | None = None,
     parser.add_argument("--data", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--split", default="test")
     parser.add_argument("--rows", type=int, default=20, help="test rows for B1, B2 and B3 (default 20)")
+    parser.add_argument("--offset", type=int, default=0,
+                        help="skip this many rows of the split first, for sharding (default 0)")
     parser.add_argument("--recall-rows", type=int, default=None, help="rows for recall@k (default: whole split)")
     parser.add_argument("--systems", nargs="+", choices=SYSTEMS, default=list(SYSTEMS))
     parser.add_argument("--ks", type=int, nargs="+", default=[1, 5, 10])
@@ -117,8 +159,14 @@ def main(argv: list[str] | None = None, *, results_dir: Path | None = None,
         return 2
     if args.rows < 1:
         parser.error("--rows must be positive")
+    if args.offset < 0:
+        parser.error("--offset must not be negative")
     command, arguments = _command(argv)
-    rows = load_split(args.data, args.split, limit=args.rows)
+    rows = load_split(args.data, args.split, limit=args.offset + args.rows)[args.offset:]
+    if not rows:
+        print(f"No rows at offset {args.offset} of split {args.split!r}.", file=sys.stderr)
+        return 2
+    print(f"Rows {args.offset} to {args.offset + len(rows) - 1} of split {args.split!r}")
     preds = predictors or {"b1": b1_predict, "b2": b2_predict, "b3": b3_predict}
     valid = valid_ids if valid_ids is not None else active_ids()
     results: dict = {}
@@ -131,7 +179,7 @@ def main(argv: list[str] | None = None, *, results_dir: Path | None = None,
         results["recall"] = {k: v for k, v in rec.items() if k != "per_query"}
         print(f"recall@k done on {rec['n']} rows")
     if "b1" in args.systems:
-        results["b1"] = run_system("b1", rows, preds["b1"], valid)
+        results["b1"] = run_system("b1", rows, preds["b1"], valid, args.offset)
         print(f"B1 done on {results['b1']['rows_done']} rows")
 
     llm_systems = [s for s in LLM_SYSTEMS if s in args.systems]
@@ -152,7 +200,7 @@ def main(argv: list[str] | None = None, *, results_dir: Path | None = None,
         if go:
             with count_groq_calls("eval.run_eval", limit=args.max_calls) as counter:
                 for name in llm_systems:
-                    results[name] = run_system(name, rows, preds[name], valid)
+                    results[name] = run_system(name, rows, preds[name], valid, args.offset)
                     print(f"{name.upper()} done on {results[name]['rows_done']} rows, Groq requests so far {counter.calls}")
             groq_calls, rate_limited = counter.calls, counter.rate_limited
         else:
@@ -165,6 +213,7 @@ def main(argv: list[str] | None = None, *, results_dir: Path | None = None,
     payload = {
         "command": command, "argv": arguments, "date": stamp.isoformat(timespec="seconds"),
         "data_path": str(args.data), "split": args.split, "rows_requested": args.rows,
+        "offset": args.offset, "row_range": [args.offset, args.offset + len(rows) - 1],
         "attack_version": config.ATTACK_VERSION, "embedding_model": config.EMBEDDING_MODEL,
         "llm_model": config.LLM_MODEL, "llm_cache": config.LLM_CACHE, "groq_calls": groq_calls,
         "rate_limited_429": rate_limited,

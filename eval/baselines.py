@@ -74,20 +74,56 @@ def b2_predict(text: str, *, llm=None, tools=None) -> dict:
     return {"predicted": sorted({t.strip().upper() for t in answer.technique_ids if t.strip()}), "error": None}
 
 
-def b3_predict(text: str, *, run=None, thread_prefix: str = "eval-b3") -> dict:
-    """Full graph via run_report on a fresh thread; IDs from the final report entries."""
+def _mapping_dicts(mappings) -> list[dict]:
+    return [
+        {"behavior_index": m.behavior_index, "technique_id": m.technique_id, "evidence_quote": m.evidence_quote}
+        for m in mappings
+    ]
+
+
+def first_pass_proposals(thread_id: str) -> list:
+    """The Mapper's first-pass proposals on a thread, from the MemorySaver checkpoint history.
+
+    state.proposals only holds the latest pass, so a retry would overwrite them. The checkpoint
+    written right after each Mapper step is the one whose next node is the validator; the oldest
+    of those is the first pass. Returns [] when the Mapper never ran.
+    """
+    from attack_mapper.run import GRAPH
+    from attack_mapper.state import AgentState
+
+    snapshots = list(GRAPH.get_state_history({"configurable": {"thread_id": thread_id}}))  # newest first
+    after_mapper = [s for s in snapshots if tuple(s.next) == ("validator",)]
+    if not after_mapper:
+        return []
+    return AgentState.model_validate(after_mapper[-1].values).proposals
+
+
+def b3_predict(text: str, *, run=None, thread_prefix: str = "eval-b3", first_pass=None,
+               force_bad_mapping: bool = False) -> dict:
+    """Full graph via run_report on a fresh thread; IDs from the final report entries.
+
+    Also returns the Mapper's first-pass proposals and the accepted mappings (IDs and quotes),
+    for the hallucination and evidence metrics. force_bad_mapping is for tests only.
+    """
     if run is None:
         from attack_mapper.run import run_report
 
         def run(text, thread):  # raise, so STOP_ERRORS still stop the evaluation
-            return run_report(text, thread, catch_errors=False)
+            return run_report(text, thread, catch_errors=False, force_bad_mapping=force_bad_mapping)
+    first_pass = first_pass or first_pass_proposals
+    thread = f"{thread_prefix}-{uuid.uuid4().hex[:8]}"
     try:
-        state = run(text, f"{thread_prefix}-{uuid.uuid4().hex[:8]}")
+        state = run(text, thread)
     except STOP_ERRORS:
         raise
     except Exception as exc:
-        return {"predicted": [], "status": "exception", "error": f"{type(exc).__name__}: {exc}"}
+        return {"predicted": [], "status": "exception", "error": f"{type(exc).__name__}: {exc}",
+                "first_pass": [], "accepted": []}
     entries = state.final_report.entries if state.final_report else []
+    try:
+        proposals = first_pass(thread)
+    except Exception:  # a missing history must not lose the row
+        proposals = []
     return {
         "predicted": sorted({e.technique_id.upper() for e in entries}),
         "status": state.status.value,
@@ -95,4 +131,6 @@ def b3_predict(text: str, *, run=None, thread_prefix: str = "eval-b3") -> dict:
         "behaviors": len(state.behaviors),
         "rejections_last_pass": len(state.rejections),
         "retry_count": state.retry_count,
+        "first_pass": _mapping_dicts(proposals),
+        "accepted": _mapping_dicts(state.accepted_mappings),
     }
