@@ -2,7 +2,6 @@
 
 import io
 import sys
-from pathlib import Path
 
 import pytest
 
@@ -12,6 +11,7 @@ from attack_mapper.utils.console import use_utf8_console
 CLIS = [
     "src/attack_mapper/cli.py", "demo/run_demo.py", "eval/build_dataset.py", "eval/per_technique.py",
     "eval/planted_errors.py", "eval/recall_at_k.py", "eval/run_cisa.py", "eval/run_eval.py",
+    "eval/merge_results.py",
 ]
 
 
