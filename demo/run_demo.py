@@ -191,4 +191,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    from attack_mapper.utils.console import use_utf8_console
+
+    use_utf8_console()
     raise SystemExit(main())

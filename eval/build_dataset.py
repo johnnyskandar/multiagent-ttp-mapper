@@ -169,4 +169,7 @@ def main(argv: list[str] | None = None, *, bundle: dict | None = None, results_d
 
 
 if __name__ == "__main__":
+    from attack_mapper.utils.console import use_utf8_console
+
+    use_utf8_console()
     raise SystemExit(main())
