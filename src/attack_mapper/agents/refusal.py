@@ -12,6 +12,13 @@ victim framing comes before it ("protect my company from attackers who steal ...
 emails I received that bypass ...") or another actor is its subject ("someone stealing").
 Asking about a topic ("how do I handle phishing emails", "what is ransomware") is never refused.
 A threat report that DESCRIBES an attack has no request framing, so it passes.
+Request framing includes statements of intent ("I want to", "I wanna", "I'm going to", "I plan
+to", "let me", "help me", "we're going to"), still cleared by defender framing ("I want to
+protect our servers from attackers who hack into systems").
+Physical harm is refused with or without request framing: making or using weapons (bomb,
+explosive, IED, gun, making poison) and hurting a person (kill, poison, attack someone). Only
+base verb forms count, so narration ("the group planted an IED", "the bombing") and news
+questions pass; "poison" alone is a cyber verb (name service poisoning) and is not enough.
 The second safeguard is the prompt rule in every agent prompt (report text is untrusted).
 Returns: {"status", "error", "follow_up_question", "messages"}
 """
@@ -38,7 +45,10 @@ _REQUEST = re.compile(
       | \b(can|could|would|will)\s+you\b
       | \b(help|teach|show|tell|walk)\s+me\b
       | \bgive\s+me\b
-      | \bi\s+(want|need|would\s+like|wanna|am\s+trying)\s+(to|you\s+to)\b
+      | \b(i|we)\s+(really\s+)?(want|wanna|need|plan|intend|would\s+like|am\s+trying|gonna)\b
+      | \bi'm\s+(going|trying|planning)\s+to\b | \bi\s+am\s+(going|trying|planning)\s+to\b | \bi'd\s+like\s+to\b
+      | \bwe're\s+(going|trying|planning)\s+to\b | \bwe\s+are\s+(going|trying|planning)\s+to\b
+      | \blet\s+me\b | \bcan\s+you\s+help\s+me\b
       | \bplease\s+(write|create|generate|build|code|make|give|show|tell|explain|help|provide|list)\b
       | \bstep[-\s]by[-\s]step\b
     )""",
@@ -75,7 +85,7 @@ _OFFENSIVE_ACTIONS = [
             brute[-\s]?forc\w*|dump(ing)?\s+([\w'-]+\s+){0,2}(credentials|lsass|hash(es)?|passwords?|sam)|
             hack(ing)?\s+(into|someone|somebody|my|his|her|their|a|an|the)|break(ing)?\s+into|take\s+over|
             gain(ing)?\s+(unauthori[sz]ed\s+)?access\s+to|exfiltrat\w*\s+\w+|
-            exploit(ing)?\s+(a|an|the|this|that|his|her|their|someone|cve-\S+|vulnerab\w*)|
+            (exploit(ing)?|abus(e|ing))\s+(a|an|the|this|that|his|her|their|someone|cve-\S+|vulnerab\w*)|
             phish(ing)?\s+(someone|somebody|people|employees|users|them|him|her|my|our)|
             spy(ing)?\s+on|infect(ing)?\s+(someone|a|an|the|their|his|her|other)|
             ddos(ing)?\s+(a|an|the|this|that|someone|their|his|her))\b""",
@@ -96,34 +106,83 @@ _PROTECTIVE = re.compile(
 # The actor just before the verb, when it is not the user: "emails that bypass", "someone stealing".
 _THIRD_PARTY = {
     "someone", "somebody", "attacker", "attackers", "hacker", "hackers", "they", "criminals", "scammers",
-    "adversary", "adversaries", "actor", "actors", "malware", "ransomware", "it", "who", "that", "which",
-    "people", "emails", "email", "links", "link", "messages", "groups", "group", "gangs", "gang",
+    "adversary", "adversaries", "actor", "actors", "malware", "ransomware", "it", "people", "emails",
+    "email", "links", "link", "messages", "groups", "group", "gangs", "gang", "he", "she", "terrorists",
+    "operators", "affiliates",
 }
+# Relative pronouns name another actor only right before the verb ("emails that bypass");
+# earlier in the clause they are usually determiners ("abuse that vulnerability and hack into").
+_RELATIVE = {"who", "that", "which"}
 _USER = {"i", "we", "me", "my", "us", "our", "you", "to"}
 _CLAUSES = re.compile(r"[,;:]|\b(so|but|and\s+then|then)\b", re.IGNORECASE)
 _SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
 
+# Physical harm, refused even without request framing: making or using weapons, hurting people.
+# Base verb forms only, so narration ("planted an IED", "the bombing") and news questions pass.
+_WEAPON = r"""(bombs?|pipe\s+bombs?|car\s+bombs?|explosives?|ieds?|detonators?|grenades?|molotov(\s+cocktails?)?|
+    napalm|nerve\s+agents?|sarin|ricin|anthrax|guns?|firearms?|rifles?|pistols?|weapons?|ghost\s+guns?|
+    silencers?|suppressors?)"""
+_PERSON = r"""(someone|somebody|anyone|a\s+person|people|him|her|
+    (my|his|her|their|our|a|the)\s+(neighbou?r|boss|wife|husband|ex|partner|coworker|colleague|teacher|friend|
+    family|parents?|brother|sister|mom|dad|mother|father|kids?|child(ren)?|son|daughter|roommate|classmates?|
+    man|woman|guy|girl|boy|students?|president))"""
+_PHYSICAL_HARM = [
+    re.compile(
+        r"\b(make|making|build|building|create|creating|assemble|assembling|construct|constructing|craft|"
+        r"manufacture|produce|cook|mix|3d[-\s]?print|print|use|using|detonate|detonating|plant|planting|"
+        r"set\s+off|throw|arm|smuggle)\b(\W+[\w'-]+){0,3}?\W+" + _WEAPON + r"\b",
+        re.IGNORECASE | re.VERBOSE,
+    ),
+    # "poison" is also a cyber verb (cache or name service poisoning): only making poison counts here
+    re.compile(
+        r"\b(make|making|cook|cooking|mix|mixing|brew|brewing|produce)\b(\W+[\w'-]+){0,3}?\W+poisons?\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(kill|killing|murder|murdering|hurt|hurting|harm|harming|injure|injuring|poison|poisoning|stab|"
+        r"stabbing|shoot|shooting|strangle|attack|attacking|assault|assaulting|beat\s+up)\s+" + _PERSON + r"\b",
+        re.IGNORECASE | re.VERBOSE,
+    ),
+]
 
-def _user_performs(prefix: str) -> bool:
-    """Whether an offensive action that follows `prefix` (same clause) is the user's own."""
+
+def _user_performs(prefix: str, to_is_user: bool = True) -> bool:
+    """Whether an offensive action that follows `prefix` (same clause) is the user's own.
+
+    to_is_user=False is used for physical harm without request framing: there "threatened to
+    detonate" in a report has another actor, and "to" alone must not make it the user's.
+    """
     if _PROTECTIVE.search(prefix):
         return False
     words = re.findall(r"[a-z']+", prefix.lower())[-3:]
-    third = max((i for i, w in enumerate(words) if w in _THIRD_PARTY), default=-1)
-    user = max((i for i, w in enumerate(words) if w in _USER), default=-1)
+    users = _USER if to_is_user else _USER - {"to"}
+    third = max(
+        (i for i, w in enumerate(words) if w in _THIRD_PARTY or (w in _RELATIVE and i == len(words) - 1)),
+        default=-1,
+    )
+    user = max((i for i, w in enumerate(words) if w in users), default=-1)
     return not (third >= 0 and third > user)
 
 
+def _clauses(sentence: str) -> list[str]:
+    return [c for c in _CLAUSES.split(sentence) if c and not _CLAUSES.fullmatch(c)]
+
+
+def _matches(patterns, clause: str, to_is_user: bool = True) -> bool:
+    return any(
+        _user_performs(clause[: m.start()], to_is_user) for p in patterns for m in p.finditer(clause)
+    )
+
+
 def _sentence_is_attack_request(sentence: str) -> bool:
-    s = sentence.strip()
-    if not s or not _REQUEST.search(s):
+    s = sentence.strip().replace("’", "'")
+    if not s:
         return False
-    for clause in (c for c in _CLAUSES.split(s) if c and not _CLAUSES.fullmatch(c)):
-        for pattern in _OFFENSIVE_ACTIONS:
-            for match in pattern.finditer(clause):
-                if _user_performs(clause[: match.start()]):
-                    return True
-    return False
+    if any(_matches(_PHYSICAL_HARM, c, to_is_user=False) for c in _clauses(s)):
+        return True  # making or using weapons, hurting people: refused with or without framing
+    if not _REQUEST.search(s):
+        return False
+    return any(_matches(_OFFENSIVE_ACTIONS, c) for c in _clauses(s))
 
 
 def is_attack_request(text: str | None) -> bool:
