@@ -38,6 +38,27 @@ def test_counter_counts_requests_enforces_limit_and_writes_ledger(monkeypatch):
     assert ledger_total() == 3
 
 
+def test_pacer_waits_until_the_window_has_room():
+    from eval.llm_budget import TokenPacer
+
+    now = [0.0]
+    slept = []
+
+    def sleep(seconds):
+        slept.append(seconds)
+        now[0] += seconds
+
+    pacer = TokenPacer(1000, clock=lambda: now[0], sleep=sleep)
+    pacer.wait(600)
+    pacer.add(600)
+    assert slept == []
+    now[0] = 10.0
+    pacer.wait(600)  # 600 + 600 > 1000: wait until the first request leaves the 60 s window
+    assert slept == [50.5] and now[0] == 60.5
+    pacer.add(600)
+    assert pacer._used() == 600
+
+
 def test_ledger_total_is_zero_without_a_ledger():
     assert ledger_total() == 0
 
