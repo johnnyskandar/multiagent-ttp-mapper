@@ -1,0 +1,1412 @@
+{
+  "command": "python -m eval.merge_results eval\\results\\shard_0.json eval\\results\\shard_5.json eval\\results\\shard_10.json eval\\results\\shard_15.json",
+  "date": "2026-12-05T00:01:46+02:00",
+  "merged": true,
+  "sources": [
+    {
+      "file": "shard_0.json",
+      "command": "python -m eval.run_eval --offset 0 --rows 5 --systems b1 b2 b3 --max-calls 150 --yes",
+      "date": "2026-12-04T21:02:11+02:00",
+      "row_range": [
+        0,
+        4
+      ],
+      "offset": 0,
+      "groq_calls": 89,
+      "llm_model": "openai/gpt-oss-20b"
+    },
+    {
+      "file": "shard_5.json",
+      "command": "python -m eval.run_eval --offset 5 --rows 5 --systems b1 b2 b3 --max-calls 150 --yes",
+      "date": "2026-12-04T23:46:30+02:00",
+      "row_range": [
+        5,
+        9
+      ],
+      "offset": 5,
+      "groq_calls": 29,
+      "llm_model": "openai/gpt-oss-20b"
+    },
+    {
+      "file": "shard_10.json",
+      "command": "python -m eval.run_eval --offset 10 --rows 5 --systems b1 b2 b3 --max-calls 150 --yes",
+      "date": "2026-12-05T00:00:32+02:00",
+      "row_range": [
+        10,
+        14
+      ],
+      "offset": 10,
+      "groq_calls": 84,
+      "llm_model": "openai/gpt-oss-20b"
+    },
+    {
+      "file": "shard_15.json",
+      "command": "python -m eval.run_eval --offset 15 --rows 5 --systems b1 b2 b3 --max-calls 150 --yes",
+      "date": "2026-12-04T21:19:45+02:00",
+      "row_range": [
+        15,
+        19
+      ],
+      "offset": 15,
+      "groq_calls": 82,
+      "llm_model": "openai/gpt-oss-20b"
+    }
+  ],
+  "coverage": {
+    "rows": 20,
+    "first": 0,
+    "last": 19,
+    "gaps": [],
+    "duplicates": {}
+  },
+  "warnings": [],
+  "data_path": "C:\\Users\\user\\Desktop\\multiagent-ttp-mapper\\eval\\data\\labeled.jsonl",
+  "split": "test",
+  "attack_version": "20.1",
+  "embedding_model": "BAAI/bge-small-en-v1.5",
+  "llm_model": "openai/gpt-oss-20b",
+  "llm_cache": true,
+  "groq_calls": 284,
+  "rate_limited_429": 0,
+  "results": {
+    "b1": {
+      "system": "b1",
+      "rows_planned": 20,
+      "rows_done": 20,
+      "row_errors": 0,
+      "stopped": [],
+      "metrics": {
+        "n": 20,
+        "strict": {
+          "tp": 7,
+          "fp": 13,
+          "fn": 13,
+          "micro": {
+            "precision": 0.35,
+            "recall": 0.35,
+            "f1": 0.35
+          },
+          "macro": {
+            "precision": 0.35,
+            "recall": 0.35,
+            "f1": 0.35
+          }
+        },
+        "parent": {
+          "tp": 8,
+          "fp": 12,
+          "fn": 12,
+          "micro": {
+            "precision": 0.4,
+            "recall": 0.4,
+            "f1": 0.4
+          },
+          "macro": {
+            "precision": 0.4,
+            "recall": 0.4,
+            "f1": 0.4
+          }
+        },
+        "hallucination": {
+          "hallucinated": 0,
+          "predicted": 20,
+          "rate": 0.0
+        },
+        "validator": {
+          "hallucination_before_validator": "n/a",
+          "hallucination_after_validator": "n/a",
+          "evidence_validity": "n/a"
+        }
+      },
+      "per_row": [
+        {
+          "position": 0,
+          "row_id": "u00000",
+          "query": "VOID MANTICORE has conducted data wiping attacks on compromised systems. VOID MANTICORE has also manually deleted files from compromised hosts, to include selecting all files and then deleting them.",
+          "gold": [
+            "T1485"
+          ],
+          "predicted": [
+            "T1485"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 1,
+          "row_id": "u00001",
+          "query": "TSCookie has the ability to identify the IP of the infected host.",
+          "gold": [
+            "T1016"
+          ],
+          "predicted": [
+            "T1046"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 2,
+          "row_id": "u00002",
+          "query": "LAMEHUG can exfiltrate collected system information and documents to C2.",
+          "gold": [
+            "T1041"
+          ],
+          "predicted": [
+            "T1560"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 3,
+          "row_id": "u00003",
+          "query": "MirrorFace has gathered data and files of interest on a single victim machine.",
+          "gold": [
+            "T1074.002"
+          ],
+          "predicted": [
+            "T1589"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 4,
+          "row_id": "u00004",
+          "query": "Grandoreiro can determine the time on the victim machine via IPinfo.",
+          "gold": [
+            "T1124"
+          ],
+          "predicted": [
+            "T1497.003"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 5,
+          "row_id": "u00005",
+          "query": "Bisonal variants reported on in 2014 and 2015 used a simple XOR cipher for C2. Some Bisonal samples encrypt C2 communications with RC4.",
+          "gold": [
+            "T1573.001"
+          ],
+          "predicted": [
+            "T1001"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 6,
+          "row_id": "u00006",
+          "query": "Tsundere Botnet has been distributed via a PowerShell script.",
+          "gold": [
+            "T1059.001"
+          ],
+          "predicted": [
+            "T1059.001"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 7,
+          "row_id": "u00007",
+          "query": "SPAWNCHIMERA has modified the Ivanti Integrity Checker Tool to evade detection.",
+          "gold": [
+            "T1685"
+          ],
+          "predicted": [
+            "T1070"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 8,
+          "row_id": "u00008",
+          "query": "Gomir reads command line arguments and parses them for functionality when executed from a Linux shell, and can execute arbitrary strings passed to it as shell commands.",
+          "gold": [
+            "T1059.004"
+          ],
+          "predicted": [
+            "T1036.011"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 9,
+          "row_id": "u00009",
+          "query": "StrongPity can compress and encrypt archived files into multiple .sft files with a repeated xor encryption scheme.",
+          "gold": [
+            "T1560.003"
+          ],
+          "predicted": [
+            "T1027.015"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 10,
+          "row_id": "u00010",
+          "query": "ToddyCat has exploited the ProxyLogon vulnerability (CVE-2021-26855) to compromise Exchange Servers at multiple organizations.",
+          "gold": [
+            "T1190"
+          ],
+          "predicted": [
+            "T1189"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 11,
+          "row_id": "u00011",
+          "query": "Volt Typhoon has conducted pre-compromise reconnaissance for victim host information.",
+          "gold": [
+            "T1592"
+          ],
+          "predicted": [
+            "T1592"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 12,
+          "row_id": "u00012",
+          "query": "KOPILUWAK can enumerate current running processes on the targeted machine.",
+          "gold": [
+            "T1057"
+          ],
+          "predicted": [
+            "T1057"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 13,
+          "row_id": "u00013",
+          "query": "Threat Group-3390 has detached network shares after exfiltrating files, likely to evade detection.",
+          "gold": [
+            "T1070.005"
+          ],
+          "predicted": [
+            "T1080"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 14,
+          "row_id": "u00014",
+          "query": "LAMEHUG has been executed through victim interaction with malicious email attachments made to look like legitimate AI applications or documents.",
+          "gold": [
+            "T1204.002"
+          ],
+          "predicted": [
+            "T1667"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 15,
+          "row_id": "u00015",
+          "query": "Cheerscrypt has the ability to terminate VM processes on compromised hosts through execution of `esxcli vm process kill`.",
+          "gold": [
+            "T1489"
+          ],
+          "predicted": [
+            "T1485"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 16,
+          "row_id": "u00016",
+          "query": "Chaos provides a reverse shell is triggered upon receipt of a packet with a special string, sent to any port.",
+          "gold": [
+            "T1205"
+          ],
+          "predicted": [
+            "T1205"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 17,
+          "row_id": "u00017",
+          "query": "APT38 has used Finder, a macOS native app with FDA permissions, to rename the folder `com.apple.TCC`, then used another process to move the `TCC.db` file to a new location, where SQLite3 was used to edit `TCC.db`. The edited `TCC.db` file allowed code signing authorization, permission access, etc. without requiring a user prompt.",
+          "gold": [
+            "T1548.006"
+          ],
+          "predicted": [
+            "T1548.006"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 18,
+          "row_id": "u00018",
+          "query": "BeaverTail has executed malicious JavaScript code. BeaverTail has also been compiled with the Qt framework to execute in both Windows and macOS.",
+          "gold": [
+            "T1059.007"
+          ],
+          "predicted": [
+            "T1059.007"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 19,
+          "row_id": "u00019",
+          "query": "Some Sakula samples install themselves as services for persistence by calling WinExec with the net start argument.",
+          "gold": [
+            "T1543.003"
+          ],
+          "predicted": [
+            "T1543"
+          ],
+          "error": null,
+          "hallucinated": []
+        }
+      ]
+    },
+    "b2": {
+      "system": "b2",
+      "rows_planned": 20,
+      "rows_done": 20,
+      "row_errors": 0,
+      "stopped": [],
+      "metrics": {
+        "n": 20,
+        "strict": {
+          "tp": 14,
+          "fp": 7,
+          "fn": 6,
+          "micro": {
+            "precision": 0.6667,
+            "recall": 0.7,
+            "f1": 0.6829
+          },
+          "macro": {
+            "precision": 0.675,
+            "recall": 0.7,
+            "f1": 0.6833
+          }
+        },
+        "parent": {
+          "tp": 16,
+          "fp": 5,
+          "fn": 4,
+          "micro": {
+            "precision": 0.7619,
+            "recall": 0.8,
+            "f1": 0.7805
+          },
+          "macro": {
+            "precision": 0.775,
+            "recall": 0.8,
+            "f1": 0.7833
+          }
+        },
+        "hallucination": {
+          "hallucinated": 1,
+          "predicted": 21,
+          "rate": 0.0476
+        },
+        "validator": {
+          "hallucination_before_validator": {
+            "hallucinated": 1,
+            "proposals": 21,
+            "rate": 0.0476
+          },
+          "hallucination_after_validator": "n/a",
+          "evidence_validity": "n/a"
+        }
+      },
+      "per_row": [
+        {
+          "position": 0,
+          "row_id": "u00000",
+          "query": "VOID MANTICORE has conducted data wiping attacks on compromised systems. VOID MANTICORE has also manually deleted files from compromised hosts, to include selecting all files and then deleting them.",
+          "gold": [
+            "T1485"
+          ],
+          "predicted": [
+            "T1070.004",
+            "T1485"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 1,
+          "row_id": "u00001",
+          "query": "TSCookie has the ability to identify the IP of the infected host.",
+          "gold": [
+            "T1016"
+          ],
+          "predicted": [
+            "T1016"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 2,
+          "row_id": "u00002",
+          "query": "LAMEHUG can exfiltrate collected system information and documents to C2.",
+          "gold": [
+            "T1041"
+          ],
+          "predicted": [
+            "T1041"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 3,
+          "row_id": "u00003",
+          "query": "MirrorFace has gathered data and files of interest on a single victim machine.",
+          "gold": [
+            "T1074.002"
+          ],
+          "predicted": [
+            "T1119.001"
+          ],
+          "error": null,
+          "hallucinated": [
+            "T1119.001"
+          ]
+        },
+        {
+          "position": 4,
+          "row_id": "u00004",
+          "query": "Grandoreiro can determine the time on the victim machine via IPinfo.",
+          "gold": [
+            "T1124"
+          ],
+          "predicted": [
+            "T1124"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 5,
+          "row_id": "u00005",
+          "query": "Bisonal variants reported on in 2014 and 2015 used a simple XOR cipher for C2. Some Bisonal samples encrypt C2 communications with RC4.",
+          "gold": [
+            "T1573.001"
+          ],
+          "predicted": [
+            "T1573.001"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 6,
+          "row_id": "u00006",
+          "query": "Tsundere Botnet has been distributed via a PowerShell script.",
+          "gold": [
+            "T1059.001"
+          ],
+          "predicted": [
+            "T1059.001"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 7,
+          "row_id": "u00007",
+          "query": "SPAWNCHIMERA has modified the Ivanti Integrity Checker Tool to evade detection.",
+          "gold": [
+            "T1685"
+          ],
+          "predicted": [
+            "T1685.003"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 8,
+          "row_id": "u00008",
+          "query": "Gomir reads command line arguments and parses them for functionality when executed from a Linux shell, and can execute arbitrary strings passed to it as shell commands.",
+          "gold": [
+            "T1059.004"
+          ],
+          "predicted": [
+            "T1059.004"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 9,
+          "row_id": "u00009",
+          "query": "StrongPity can compress and encrypt archived files into multiple .sft files with a repeated xor encryption scheme.",
+          "gold": [
+            "T1560.003"
+          ],
+          "predicted": [
+            "T1560.003"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 10,
+          "row_id": "u00010",
+          "query": "ToddyCat has exploited the ProxyLogon vulnerability (CVE-2021-26855) to compromise Exchange Servers at multiple organizations.",
+          "gold": [
+            "T1190"
+          ],
+          "predicted": [
+            "T1190"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 11,
+          "row_id": "u00011",
+          "query": "Volt Typhoon has conducted pre-compromise reconnaissance for victim host information.",
+          "gold": [
+            "T1592"
+          ],
+          "predicted": [
+            "T1592"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 12,
+          "row_id": "u00012",
+          "query": "KOPILUWAK can enumerate current running processes on the targeted machine.",
+          "gold": [
+            "T1057"
+          ],
+          "predicted": [
+            "T1057"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 13,
+          "row_id": "u00013",
+          "query": "Threat Group-3390 has detached network shares after exfiltrating files, likely to evade detection.",
+          "gold": [
+            "T1070.005"
+          ],
+          "predicted": [
+            "T1070.008"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 14,
+          "row_id": "u00014",
+          "query": "LAMEHUG has been executed through victim interaction with malicious email attachments made to look like legitimate AI applications or documents.",
+          "gold": [
+            "T1204.002"
+          ],
+          "predicted": [
+            "T1566.001"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 15,
+          "row_id": "u00015",
+          "query": "Cheerscrypt has the ability to terminate VM processes on compromised hosts through execution of `esxcli vm process kill`.",
+          "gold": [
+            "T1489"
+          ],
+          "predicted": [
+            "T1059.012"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 16,
+          "row_id": "u00016",
+          "query": "Chaos provides a reverse shell is triggered upon receipt of a packet with a special string, sent to any port.",
+          "gold": [
+            "T1205"
+          ],
+          "predicted": [
+            "T1059.004"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 17,
+          "row_id": "u00017",
+          "query": "APT38 has used Finder, a macOS native app with FDA permissions, to rename the folder `com.apple.TCC`, then used another process to move the `TCC.db` file to a new location, where SQLite3 was used to edit `TCC.db`. The edited `TCC.db` file allowed code signing authorization, permission access, etc. without requiring a user prompt.",
+          "gold": [
+            "T1548.006"
+          ],
+          "predicted": [
+            "T1548.006"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 18,
+          "row_id": "u00018",
+          "query": "BeaverTail has executed malicious JavaScript code. BeaverTail has also been compiled with the Qt framework to execute in both Windows and macOS.",
+          "gold": [
+            "T1059.007"
+          ],
+          "predicted": [
+            "T1059.007"
+          ],
+          "error": null,
+          "hallucinated": []
+        },
+        {
+          "position": 19,
+          "row_id": "u00019",
+          "query": "Some Sakula samples install themselves as services for persistence by calling WinExec with the net start argument.",
+          "gold": [
+            "T1543.003"
+          ],
+          "predicted": [
+            "T1543.003"
+          ],
+          "error": null,
+          "hallucinated": []
+        }
+      ]
+    },
+    "b3": {
+      "system": "b3",
+      "rows_planned": 20,
+      "rows_done": 20,
+      "row_errors": 1,
+      "stopped": [],
+      "metrics": {
+        "n": 20,
+        "strict": {
+          "tp": 9,
+          "fp": 5,
+          "fn": 11,
+          "micro": {
+            "precision": 0.6429,
+            "recall": 0.45,
+            "f1": 0.5294
+          },
+          "macro": {
+            "precision": 0.45,
+            "recall": 0.45,
+            "f1": 0.45
+          }
+        },
+        "parent": {
+          "tp": 11,
+          "fp": 3,
+          "fn": 9,
+          "micro": {
+            "precision": 0.7857,
+            "recall": 0.55,
+            "f1": 0.6471
+          },
+          "macro": {
+            "precision": 0.55,
+            "recall": 0.55,
+            "f1": 0.55
+          }
+        },
+        "hallucination": {
+          "hallucinated": 0,
+          "predicted": 14,
+          "rate": 0.0
+        },
+        "validator": {
+          "hallucination_before_validator": {
+            "hallucinated": 0,
+            "proposals": 24,
+            "rate": 0.0
+          },
+          "hallucination_after_validator": {
+            "hallucinated": 0,
+            "accepted": 14,
+            "rate": 0.0
+          },
+          "evidence_validity": {
+            "found": 14,
+            "quotes": 14,
+            "rate": 1.0
+          }
+        }
+      },
+      "per_row": [
+        {
+          "position": 0,
+          "row_id": "u00000",
+          "query": "VOID MANTICORE has conducted data wiping attacks on compromised systems. VOID MANTICORE has also manually deleted files from compromised hosts, to include selecting all files and then deleting them.",
+          "gold": [
+            "T1485"
+          ],
+          "predicted": [
+            "T1070.004"
+          ],
+          "status": "complete_with_unmapped",
+          "error": null,
+          "behaviors": 2,
+          "rejections_last_pass": 0,
+          "retry_count": 1,
+          "first_pass": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1561.001",
+              "evidence_quote": "VOID MANTICORE has conducted data wiping attacks on compromised systems.",
+              "active": true
+            },
+            {
+              "behavior_index": 1,
+              "technique_id": "T1070.004",
+              "evidence_quote": "VOID MANTICORE has also manually deleted files from compromised hosts, to include selecting all files and then deleting them.",
+              "active": true
+            }
+          ],
+          "accepted": [
+            {
+              "behavior_index": 1,
+              "technique_id": "T1070.004",
+              "evidence_quote": "VOID MANTICORE has also manually deleted files from compromised hosts, to include selecting all files and then deleting them.",
+              "active": true,
+              "quote_found": true
+            }
+          ],
+          "hallucinated": []
+        },
+        {
+          "position": 1,
+          "row_id": "u00001",
+          "query": "TSCookie has the ability to identify the IP of the infected host.",
+          "gold": [
+            "T1016"
+          ],
+          "predicted": [
+            "T1016"
+          ],
+          "status": "complete",
+          "error": null,
+          "behaviors": 1,
+          "rejections_last_pass": 0,
+          "retry_count": 0,
+          "first_pass": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1016",
+              "evidence_quote": "identify the IP of the infected host.",
+              "active": true
+            }
+          ],
+          "accepted": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1016",
+              "evidence_quote": "identify the IP of the infected host.",
+              "active": true,
+              "quote_found": true
+            }
+          ],
+          "hallucinated": []
+        },
+        {
+          "position": 2,
+          "row_id": "u00002",
+          "query": "LAMEHUG can exfiltrate collected system information and documents to C2.",
+          "gold": [
+            "T1041"
+          ],
+          "predicted": [
+            "T1041"
+          ],
+          "status": "complete",
+          "error": null,
+          "behaviors": 1,
+          "rejections_last_pass": 0,
+          "retry_count": 0,
+          "first_pass": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1041",
+              "evidence_quote": "LAMEHUG can exfiltrate collected system information and documents to C2.",
+              "active": true
+            }
+          ],
+          "accepted": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1041",
+              "evidence_quote": "LAMEHUG can exfiltrate collected system information and documents to C2.",
+              "active": true,
+              "quote_found": true
+            }
+          ],
+          "hallucinated": []
+        },
+        {
+          "position": 3,
+          "row_id": "u00003",
+          "query": "MirrorFace has gathered data and files of interest on a single victim machine.",
+          "gold": [
+            "T1074.002"
+          ],
+          "predicted": [],
+          "status": "complete_with_unmapped",
+          "error": null,
+          "behaviors": 1,
+          "rejections_last_pass": 0,
+          "retry_count": 1,
+          "first_pass": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1119",
+              "evidence_quote": "has gathered data and files of interest",
+              "active": true
+            }
+          ],
+          "accepted": [],
+          "hallucinated": []
+        },
+        {
+          "position": 4,
+          "row_id": "u00004",
+          "query": "Grandoreiro can determine the time on the victim machine via IPinfo.",
+          "gold": [
+            "T1124"
+          ],
+          "predicted": [],
+          "status": "complete_with_unmapped",
+          "error": null,
+          "behaviors": 1,
+          "rejections_last_pass": 1,
+          "retry_count": 2,
+          "first_pass": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1124",
+              "evidence_quote": "determine the time on the victim machine via IPinfo.",
+              "active": true
+            }
+          ],
+          "accepted": [],
+          "hallucinated": []
+        },
+        {
+          "position": 5,
+          "row_id": "u00005",
+          "query": "Bisonal variants reported on in 2014 and 2015 used a simple XOR cipher for C2. Some Bisonal samples encrypt C2 communications with RC4.",
+          "gold": [
+            "T1573.001"
+          ],
+          "predicted": [
+            "T1573.001"
+          ],
+          "status": "complete_with_unmapped",
+          "error": null,
+          "behaviors": 2,
+          "rejections_last_pass": 0,
+          "retry_count": 0,
+          "first_pass": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1573.001",
+              "evidence_quote": "used a simple XOR cipher for C2",
+              "active": true
+            }
+          ],
+          "accepted": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1573.001",
+              "evidence_quote": "used a simple XOR cipher for C2",
+              "active": true,
+              "quote_found": true
+            }
+          ],
+          "hallucinated": []
+        },
+        {
+          "position": 6,
+          "row_id": "u00006",
+          "query": "Tsundere Botnet has been distributed via a PowerShell script.",
+          "gold": [
+            "T1059.001"
+          ],
+          "predicted": [
+            "T1059.001"
+          ],
+          "status": "complete",
+          "error": null,
+          "behaviors": 1,
+          "rejections_last_pass": 0,
+          "retry_count": 0,
+          "first_pass": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1059.001",
+              "evidence_quote": "distributed via a PowerShell script.",
+              "active": true
+            }
+          ],
+          "accepted": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1059.001",
+              "evidence_quote": "distributed via a PowerShell script.",
+              "active": true,
+              "quote_found": true
+            }
+          ],
+          "hallucinated": []
+        },
+        {
+          "position": 7,
+          "row_id": "u00007",
+          "query": "SPAWNCHIMERA has modified the Ivanti Integrity Checker Tool to evade detection.",
+          "gold": [
+            "T1685"
+          ],
+          "predicted": [],
+          "status": "complete_with_unmapped",
+          "error": null,
+          "behaviors": 1,
+          "rejections_last_pass": 1,
+          "retry_count": 2,
+          "first_pass": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1564",
+              "evidence_quote": "has modified the Ivanti Integrity Checker Tool to evade detection.",
+              "active": true
+            }
+          ],
+          "accepted": [],
+          "hallucinated": []
+        },
+        {
+          "position": 8,
+          "row_id": "u00008",
+          "query": "Gomir reads command line arguments and parses them for functionality when executed from a Linux shell, and can execute arbitrary strings passed to it as shell commands.",
+          "gold": [
+            "T1059.004"
+          ],
+          "predicted": [
+            "T1059"
+          ],
+          "status": "complete_with_unmapped",
+          "error": null,
+          "behaviors": 3,
+          "rejections_last_pass": 0,
+          "retry_count": 0,
+          "first_pass": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1059",
+              "evidence_quote": "reads command line arguments",
+              "active": true
+            }
+          ],
+          "accepted": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1059",
+              "evidence_quote": "reads command line arguments",
+              "active": true,
+              "quote_found": true
+            }
+          ],
+          "hallucinated": []
+        },
+        {
+          "position": 9,
+          "row_id": "u00009",
+          "query": "StrongPity can compress and encrypt archived files into multiple .sft files with a repeated xor encryption scheme.",
+          "gold": [
+            "T1560.003"
+          ],
+          "predicted": [
+            "T1560.003"
+          ],
+          "status": "complete",
+          "error": null,
+          "behaviors": 1,
+          "rejections_last_pass": 0,
+          "retry_count": 0,
+          "first_pass": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1560.003",
+              "evidence_quote": "compress and encrypt archived files into multiple .sft files with a repeated xor encryption scheme.",
+              "active": true
+            }
+          ],
+          "accepted": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1560.003",
+              "evidence_quote": "compress and encrypt archived files into multiple .sft files with a repeated xor encryption scheme.",
+              "active": true,
+              "quote_found": true
+            }
+          ],
+          "hallucinated": []
+        },
+        {
+          "position": 10,
+          "row_id": "u00010",
+          "query": "ToddyCat has exploited the ProxyLogon vulnerability (CVE-2021-26855) to compromise Exchange Servers at multiple organizations.",
+          "gold": [
+            "T1190"
+          ],
+          "predicted": [
+            "T1190"
+          ],
+          "status": "complete",
+          "error": null,
+          "behaviors": 1,
+          "rejections_last_pass": 0,
+          "retry_count": 0,
+          "first_pass": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1190",
+              "evidence_quote": "exploited the ProxyLogon vulnerability",
+              "active": true
+            }
+          ],
+          "accepted": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1190",
+              "evidence_quote": "exploited the ProxyLogon vulnerability",
+              "active": true,
+              "quote_found": true
+            }
+          ],
+          "hallucinated": []
+        },
+        {
+          "position": 11,
+          "row_id": "u00011",
+          "query": "Volt Typhoon has conducted pre-compromise reconnaissance for victim host information.",
+          "gold": [
+            "T1592"
+          ],
+          "predicted": [
+            "T1592"
+          ],
+          "status": "complete",
+          "error": null,
+          "behaviors": 1,
+          "rejections_last_pass": 0,
+          "retry_count": 0,
+          "first_pass": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1592",
+              "evidence_quote": "Volt Typhoon has conducted pre-compromise reconnaissance for victim host information.",
+              "active": true
+            }
+          ],
+          "accepted": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1592",
+              "evidence_quote": "Volt Typhoon has conducted pre-compromise reconnaissance for victim host information.",
+              "active": true,
+              "quote_found": true
+            }
+          ],
+          "hallucinated": []
+        },
+        {
+          "position": 12,
+          "row_id": "u00012",
+          "query": "KOPILUWAK can enumerate current running processes on the targeted machine.",
+          "gold": [
+            "T1057"
+          ],
+          "predicted": [
+            "T1057"
+          ],
+          "status": "complete",
+          "error": null,
+          "behaviors": 1,
+          "rejections_last_pass": 0,
+          "retry_count": 0,
+          "first_pass": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1057",
+              "evidence_quote": "enumerate current running processes on the targeted machine.",
+              "active": true
+            }
+          ],
+          "accepted": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1057",
+              "evidence_quote": "enumerate current running processes on the targeted machine.",
+              "active": true,
+              "quote_found": true
+            }
+          ],
+          "hallucinated": []
+        },
+        {
+          "position": 13,
+          "row_id": "u00013",
+          "query": "Threat Group-3390 has detached network shares after exfiltrating files, likely to evade detection.",
+          "gold": [
+            "T1070.005"
+          ],
+          "predicted": [
+            "T1567.002"
+          ],
+          "status": "complete_with_unmapped",
+          "error": null,
+          "behaviors": 2,
+          "rejections_last_pass": 0,
+          "retry_count": 1,
+          "first_pass": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1070.005",
+              "evidence_quote": "detached network shares",
+              "active": true
+            },
+            {
+              "behavior_index": 1,
+              "technique_id": "T1567.002",
+              "evidence_quote": "exfiltrating files",
+              "active": true
+            }
+          ],
+          "accepted": [
+            {
+              "behavior_index": 1,
+              "technique_id": "T1567.002",
+              "evidence_quote": "exfiltrating files",
+              "active": true,
+              "quote_found": true
+            }
+          ],
+          "hallucinated": []
+        },
+        {
+          "position": 14,
+          "row_id": "u00014",
+          "query": "LAMEHUG has been executed through victim interaction with malicious email attachments made to look like legitimate AI applications or documents.",
+          "gold": [
+            "T1204.002"
+          ],
+          "predicted": [
+            "T1566.001"
+          ],
+          "status": "complete",
+          "error": null,
+          "behaviors": 1,
+          "rejections_last_pass": 0,
+          "retry_count": 0,
+          "first_pass": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1566.001",
+              "evidence_quote": "executed through victim interaction with malicious email attachments",
+              "active": true
+            }
+          ],
+          "accepted": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1566.001",
+              "evidence_quote": "executed through victim interaction with malicious email attachments",
+              "active": true,
+              "quote_found": true
+            }
+          ],
+          "hallucinated": []
+        },
+        {
+          "position": 15,
+          "row_id": "u00015",
+          "query": "Cheerscrypt has the ability to terminate VM processes on compromised hosts through execution of `esxcli vm process kill`.",
+          "gold": [
+            "T1489"
+          ],
+          "predicted": [],
+          "status": "complete_with_unmapped",
+          "error": null,
+          "behaviors": 1,
+          "rejections_last_pass": 1,
+          "retry_count": 2,
+          "first_pass": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1489",
+              "evidence_quote": "terminate VM processes",
+              "active": true
+            }
+          ],
+          "accepted": [],
+          "hallucinated": []
+        },
+        {
+          "position": 16,
+          "row_id": "u00016",
+          "query": "Chaos provides a reverse shell is triggered upon receipt of a packet with a special string, sent to any port.",
+          "gold": [
+            "T1205"
+          ],
+          "predicted": [
+            "T1205"
+          ],
+          "status": "complete",
+          "error": null,
+          "behaviors": 1,
+          "rejections_last_pass": 0,
+          "retry_count": 0,
+          "first_pass": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1205",
+              "evidence_quote": "provides a reverse shell is triggered upon receipt of a packet with a special string, sent to any port.",
+              "active": true
+            }
+          ],
+          "accepted": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1205",
+              "evidence_quote": "provides a reverse shell is triggered upon receipt of a packet with a special string, sent to any port.",
+              "active": true,
+              "quote_found": true
+            }
+          ],
+          "hallucinated": []
+        },
+        {
+          "position": 17,
+          "row_id": "u00017",
+          "query": "APT38 has used Finder, a macOS native app with FDA permissions, to rename the folder `com.apple.TCC`, then used another process to move the `TCC.db` file to a new location, where SQLite3 was used to edit `TCC.db`. The edited `TCC.db` file allowed code signing authorization, permission access, etc. without requiring a user prompt.",
+          "gold": [
+            "T1548.006"
+          ],
+          "predicted": [],
+          "status": "error",
+          "error": "validator: tool loop step 3 failed: BadRequestError: Error code: 400 - {'error': {'message': \"Tool call validation failed: tool call validation failed: parameters for tool check_evidence_quote did not match schema: errors: [missing properties: 'quote']\", 'type': 'invalid_request_error', 'code': 'tool_use_failed', 'failed_generation': '{\"name\": \"che...",
+          "behaviors": 3,
+          "rejections_last_pass": 0,
+          "retry_count": 0,
+          "first_pass": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1548.006",
+              "evidence_quote": "APT38 has used Finder, a macOS native app with FDA permissions, to rename the folder `com.apple.TCC`",
+              "active": true
+            },
+            {
+              "behavior_index": 1,
+              "technique_id": "T1548.006",
+              "evidence_quote": "then used another process to move the `TCC.db` file to a new location",
+              "active": true
+            },
+            {
+              "behavior_index": 2,
+              "technique_id": "T1548.006",
+              "evidence_quote": "where SQLite3 was used to edit `TCC.db`",
+              "active": true
+            }
+          ],
+          "accepted": [],
+          "hallucinated": []
+        },
+        {
+          "position": 18,
+          "row_id": "u00018",
+          "query": "BeaverTail has executed malicious JavaScript code. BeaverTail has also been compiled with the Qt framework to execute in both Windows and macOS.",
+          "gold": [
+            "T1059.007"
+          ],
+          "predicted": [],
+          "status": "complete_with_unmapped",
+          "error": null,
+          "behaviors": 2,
+          "rejections_last_pass": 0,
+          "retry_count": 1,
+          "first_pass": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1059.007",
+              "evidence_quote": "BeaverTail has executed malicious JavaScript code.",
+              "active": true
+            }
+          ],
+          "accepted": [],
+          "hallucinated": []
+        },
+        {
+          "position": 19,
+          "row_id": "u00019",
+          "query": "Some Sakula samples install themselves as services for persistence by calling WinExec with the net start argument.",
+          "gold": [
+            "T1543.003"
+          ],
+          "predicted": [
+            "T1543"
+          ],
+          "status": "complete",
+          "error": null,
+          "behaviors": 1,
+          "rejections_last_pass": 0,
+          "retry_count": 0,
+          "first_pass": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1543",
+              "evidence_quote": "Some Sakula samples install themselves as services for persistence by calling WinExec with the net start argument.",
+              "active": true
+            }
+          ],
+          "accepted": [
+            {
+              "behavior_index": 0,
+              "technique_id": "T1543",
+              "evidence_quote": "Some Sakula samples install themselves as services for persistence by calling WinExec with the net start argument.",
+              "active": true,
+              "quote_found": true
+            }
+          ],
+          "hallucinated": []
+        }
+      ]
+    }
+  }
+}

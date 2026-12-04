@@ -1,0 +1,559 @@
+{
+  "command": "python -m eval.run_cisa --yes",
+  "argv": [
+    "python",
+    "-m",
+    "eval.run_cisa",
+    "--yes"
+  ],
+  "date": "2026-12-05T00:56:28+02:00",
+  "attack_version": "20.1",
+  "llm_model": "openai/gpt-oss-20b",
+  "llm_cache": true,
+  "groq_calls": 15,
+  "rate_limited_429": 2,
+  "reports_planned": 5,
+  "reports_done": 5,
+  "stopped": null,
+  "summary": {
+    "n": 5,
+    "strict": {
+      "tp": 5,
+      "fp": 3,
+      "fn": 27,
+      "micro": {
+        "precision": 0.625,
+        "recall": 0.1562,
+        "f1": 0.25
+      },
+      "macro": {
+        "precision": 0.5333,
+        "recall": 0.1516,
+        "f1": 0.2278
+      }
+    },
+    "parent": {
+      "tp": 5,
+      "fp": 3,
+      "fn": 25,
+      "micro": {
+        "precision": 0.625,
+        "recall": 0.1667,
+        "f1": 0.2632
+      },
+      "macro": {
+        "precision": 0.5333,
+        "recall": 0.1563,
+        "f1": 0.2349
+      }
+    },
+    "hallucination": {
+      "hallucinated": 0,
+      "predicted": 8,
+      "rate": 0.0
+    }
+  },
+  "reports": [
+    {
+      "name": "akira",
+      "source": "https://www.cisa.gov/news-events/cybersecurity-advisories/aa24-109a",
+      "gold": [
+        "T1136.002",
+        "T1003.001",
+        "T1003",
+        "T1016",
+        "T1059.003",
+        "T1018",
+        "T1482"
+      ],
+      "predicted": [
+        "T1136.002"
+      ],
+      "status": "complete_with_unmapped",
+      "error": null,
+      "behaviors": 6,
+      "unmapped_behaviors": 5,
+      "retry_count": 0,
+      "strict": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 6,
+        "precision": 1.0,
+        "recall": 0.1429,
+        "f1": 0.25
+      },
+      "parent": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 5,
+        "precision": 1.0,
+        "recall": 0.1667,
+        "f1": 0.2857
+      },
+      "final_report": {
+        "entries": [
+          {
+            "technique_id": "T1136.002",
+            "technique_name": "Domain Account",
+            "tactics": [
+              "persistence"
+            ],
+            "evidence_quote": "creating new domain accounts",
+            "confidence": 0.95,
+            "mitigations": [
+              "M1026 Privileged Account Management: Limit the number of accounts with permissions to create other accounts and avoid using domain administrator accounts for routine tasks.",
+              "M1030 Network Segmentation: Restrict network access to domain controllers and account‑management systems with firewalls and access controls.",
+              "M1028 Operating System Configuration: Harden domain controllers by applying proper security settings and hardening measures.",
+              "M1032 Multi-factor Authentication: Require MFA for all privileged and user accounts to reduce the risk of unauthorized account creation."
+            ],
+            "detection_hint": "Monitor for suspicious execution of account‑creation commands (e.g., 'net user /add /domain' or PowerShell cmdlets) on domain controllers and correlate with account‑creation event logs."
+          }
+        ],
+        "unmapped_behaviors": [
+          {
+            "index": 1,
+            "sentence": "In some instances, the authoring organizations identified Akira threat actors creating an administrative account named itadm."
+          },
+          {
+            "index": 2,
+            "sentence": "According to the authoring organizations and open source reporting, Akira threat actors leverage post-exploitation techniques, such as Kerberoasting, to extract credentials stored in the process memory of the Local Security Authority Subsystem Service (LSASS)."
+          },
+          {
+            "index": 3,
+            "sentence": "Akira threat actors also use credential scraping tools, like Mimikatz and LaZagne, to aid in privilege escalation."
+          },
+          {
+            "index": 4,
+            "sentence": "For network discovery and reconnaissance, actors use tools like SoftPerfect, Advanced IP Scanner, and NetScan."
+          },
+          {
+            "index": 5,
+            "sentence": "net Windows commands are used to identify domain controllers and gather information on domain trust relationships."
+          }
+        ],
+        "iocs": {
+          "ipv4": [],
+          "ipv6": [],
+          "urls": [],
+          "domains": [],
+          "emails": [],
+          "md5": [],
+          "sha1": [],
+          "sha256": [],
+          "cves": []
+        },
+        "summary": "An adversary attempts to create new domain accounts using built‑in tools or PowerShell on a domain controller. Defenders should limit privileged account use, segment the network to protect domain controllers, harden those servers, and enforce multi‑factor authentication for all accounts."
+      }
+    },
+    {
+      "name": "bianlian",
+      "source": "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-136a",
+      "gold": [
+        "T1078",
+        "T1133",
+        "T1566",
+        "T1190",
+        "T1587.001",
+        "T1105",
+        "T1219",
+        "T1136.001",
+        "T1098"
+      ],
+      "predicted": [
+        "T1021.001",
+        "T1190",
+        "T1219"
+      ],
+      "status": "complete_with_unmapped",
+      "error": null,
+      "behaviors": 4,
+      "unmapped_behaviors": 1,
+      "retry_count": 0,
+      "strict": {
+        "tp": 2,
+        "fp": 1,
+        "fn": 7,
+        "precision": 0.6667,
+        "recall": 0.2222,
+        "f1": 0.3333
+      },
+      "parent": {
+        "tp": 2,
+        "fp": 1,
+        "fn": 7,
+        "precision": 0.6667,
+        "recall": 0.2222,
+        "f1": 0.3333
+      },
+      "final_report": {
+        "entries": [
+          {
+            "technique_id": "T1021.001",
+            "technique_name": "Remote Desktop Protocol",
+            "tactics": [
+              "lateral-movement"
+            ],
+            "evidence_quote": "leveraging compromised Remote Desktop Protocol (RDP) credentials",
+            "confidence": 0.9,
+            "mitigations": [
+              "M1035 Limit Access to Resource Over Network: Use remote desktop gateways.",
+              "M1018 User Account Management: Limit remote user permissions if remote access is necessary.",
+              "M1047 Audit: Audit the Remote Desktop Users group membership regularly. Remove unnecessary accounts and groups from Remote Desktop Users groups.",
+              "M1032 Multi-factor Authentication: Use multi-factor authentication for remote logins.",
+              "M1028 Operating System Configuration: Change GPOs to define shorter timeouts sessions and maximum amount of time any single session can be active. Change GPOs to specify the maximum amount of time that a disconnected session stays active.",
+              "M1030 Network Segmentation: Do not leave RDP accessible from the internet. Enable firewall rules to block RDP traffic between network security zones within a network.",
+              "M1042 Disable or Remove Feature or Program: Disable the RDP service if it is unnecessary.",
+              "M1026 Privileged Account Management: Consider removing the local Administrators group from the list of groups allowed to log in through RDP."
+            ],
+            "detection_hint": "Monitor Windows RDP logons followed by unusual process execution, file access, or lateral movement activity within a short timeframe."
+          },
+          {
+            "technique_id": "T1190",
+            "technique_name": "Exploit Public-Facing Application",
+            "tactics": [
+              "initial-access"
+            ],
+            "evidence_quote": "leveraging the ProxyShell (CVE-2021-34473, CVE-2021-34523, and CVE-2021-31207) exploit chain to gain initial access",
+            "confidence": 0.85,
+            "mitigations": [
+              "M1016 Vulnerability Scanning: Regularly scan externally facing systems for vulnerabilities and establish procedures to rapidly patch systems when critical vulnerabilities are discovered through scanning and through public disclosure.",
+              "M1050 Exploit Protection: Web Application Firewalls may be used to limit exposure of applications to prevent exploit traffic from reaching the application.",
+              "M1048 Application Isolation and Sandboxing: Application isolation will limit what other processes and system features the exploited target can access.",
+              "M1037 Filter Network Traffic: Restrict outbound network traffic from public-facing servers to prevent unauthorized connections from initiating communications with attacker-controlled infrastructure.",
+              "M1026 Privileged Account Management: Use least privilege for service accounts will limit what permissions the exploited process gets on the rest of the system.",
+              "M1051 Update Software: Update software regularly by employing patch management for externally exposed applications.",
+              "M1035 Limit Access to Resource Over Network: Ensure that all publicly exposed services are actually intended to be so, and restrict access to any that should only be available internally.",
+              "M1030 Network Segmentation: Segment externally facing servers and services from the rest of the network with a DMZ or on separate hosting infrastructure."
+            ],
+            "detection_hint": "Detect abnormal request patterns to public endpoints, elevated 4xx/5xx or unusual methods/paths, and server responses indicating exploitation attempts."
+          },
+          {
+            "technique_id": "T1219",
+            "technique_name": "Remote Access Tools",
+            "tactics": [
+              "command-and-control"
+            ],
+            "evidence_quote": "install remote management and access software for persistence and command and control",
+            "confidence": 0.8,
+            "mitigations": [
+              "M1037 Filter Network Traffic: Properly configure firewalls, application firewalls, and proxies to limit outgoing traffic to sites and services used by remote access software.",
+              "M1038 Execution Prevention: Use application control to mitigate installation and use of unapproved software that can be used for remote access.",
+              "M1031 Network Intrusion Prevention: Network intrusion detection and prevention systems that use network signatures may be able to prevent traffic to remote access services.",
+              "M1042 Disable or Remove Feature or Program: Consider disabling unnecessary remote connection functionality, including both unapproved software installations and specific features built into supported applications.",
+              "M1034 Limit Hardware Installation: Block the use of IP-based KVM devices within the network if they are not required."
+            ],
+            "detection_hint": "Observe a chain of remote access tool behavior: initial execution of remote-control/assist agent, persistence via service or autorun, long-lived outbound connection/tunnel, and inter-activity with other processes."
+          }
+        ],
+        "unmapped_behaviors": [
+          {
+            "index": 3,
+            "sentence": "FBI also observed BianLian group actors create and/or activate local administrator accounts and change those account passwords."
+          }
+        ],
+        "iocs": {
+          "ipv4": [],
+          "ipv6": [],
+          "urls": [],
+          "domains": [],
+          "emails": [],
+          "md5": [],
+          "sha1": [],
+          "sha256": [],
+          "cves": [
+            "CVE-2021-34473",
+            "CVE-2021-34523",
+            "CVE-2021-31207"
+          ]
+        },
+        "summary": "An adversary used compromised RDP credentials to move laterally, exploited public-facing applications via the ProxyShell chain for initial access, and installed remote access tools for persistence and command and control. Key defensive actions include limiting RDP exposure, applying MFA, patching vulnerabilities, using web application firewalls, and filtering outbound traffic from remote access tools. Continuous monitoring of RDP logons, abnormal HTTP requests, and remote tool activity is essential to detect and respond to these tactics."
+      }
+    },
+    {
+      "name": "black_basta",
+      "source": "https://www.cisa.gov/news-events/cybersecurity-advisories/aa24-131a",
+      "gold": [
+        "T1566",
+        "T1190",
+        "T1078",
+        "T1566.004",
+        "T1204"
+      ],
+      "predicted": [],
+      "status": "error",
+      "error": "validator: Structured ValidationReport failed twice.",
+      "behaviors": 7,
+      "unmapped_behaviors": 7,
+      "retry_count": 0,
+      "strict": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 5,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "parent": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 4,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "final_report": {
+        "entries": [],
+        "unmapped_behaviors": [
+          {
+            "index": 0,
+            "sentence": "Black Basta affiliates primarily use spearphishing to obtain initial access."
+          },
+          {
+            "index": 1,
+            "sentence": "affiliates have also used Qakbot during initial access."
+          },
+          {
+            "index": 2,
+            "sentence": "Black Basta affiliates began exploiting ConnectWise vulnerability CVE-2024-1709."
+          },
+          {
+            "index": 3,
+            "sentence": "affiliates have been observed abusing valid credentials."
+          },
+          {
+            "index": 4,
+            "sentence": "Black Basta affiliates launched a social engineering campaign in which targeted users were sent a large volume of spam email, often from legitimate sources like website registrations, email subscriptions, and other marketing content."
+          },
+          {
+            "index": 5,
+            "sentence": "Black Basta affiliates would subsequently call the victim, act as technical support, and offer to fix the issue."
+          },
+          {
+            "index": 6,
+            "sentence": "the actors requested the victim users download a tool for remote access, such as AnyDesk or Microsoft’s Quick Assist."
+          }
+        ],
+        "iocs": {
+          "ipv4": [],
+          "ipv6": [],
+          "urls": [],
+          "domains": [],
+          "emails": [],
+          "md5": [],
+          "sha1": [],
+          "sha256": [],
+          "cves": [
+            "CVE-2024-1709"
+          ]
+        },
+        "summary": "No ATT&CK technique passed validation for the 7 behavior(s) found, so no mitigations are listed."
+      }
+    },
+    {
+      "name": "blacksuit",
+      "source": "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-061a",
+      "gold": [
+        "T1105",
+        "T1572",
+        "T1021.001",
+        "T1078",
+        "T1484.001",
+        "T1133",
+        "T1685"
+      ],
+      "predicted": [
+        "T1102.002",
+        "T1105"
+      ],
+      "status": "complete_with_unmapped",
+      "error": null,
+      "behaviors": 9,
+      "unmapped_behaviors": 7,
+      "retry_count": 2,
+      "strict": {
+        "tp": 1,
+        "fp": 1,
+        "fn": 6,
+        "precision": 0.5,
+        "recall": 0.1429,
+        "f1": 0.2222
+      },
+      "parent": {
+        "tp": 1,
+        "fp": 1,
+        "fn": 6,
+        "precision": 0.5,
+        "recall": 0.1429,
+        "f1": 0.2222
+      },
+      "final_report": {
+        "entries": [
+          {
+            "technique_id": "T1102.002",
+            "technique_name": "Bidirectional Communication",
+            "tactics": [
+              "command-and-control"
+            ],
+            "evidence_quote": "communicate with command and control (C2) infrastructure",
+            "confidence": 0.95,
+            "mitigations": [
+              "M1021 Restrict Web-Based Content: Use web proxies or firewalls to block or filter unauthorized external web services, preventing the attacker from establishing C2 channels.",
+              "M1031 Network Intrusion Prevention: Deploy NIPS/IDS that detect and block anomalous bidirectional traffic patterns typical of C2 communications."
+            ],
+            "detection_hint": "Monitor for processes that initiate encrypted HTTPS connections to common web service domains followed by abnormal data upload or automated posting behavior."
+          },
+          {
+            "technique_id": "T1105",
+            "technique_name": "Ingress Tool Transfer",
+            "tactics": [
+              "command-and-control"
+            ],
+            "evidence_quote": "download multiple tools",
+            "confidence": 0.9,
+            "mitigations": [
+              "M1037 Filter Network Traffic: Block outbound connections to unapproved external destinations and restrict use of tools like curl, wget, or scp to known, trusted IPs and protocols.",
+              "M1031 Network Intrusion Prevention: Use NIPS/IDS to detect and stop unusual outbound file transfers or connections to unfamiliar domains."
+            ],
+            "detection_hint": "Watch for uncommon processes initiating network connections to external hosts followed by file creation, indicating downloaded tools."
+          }
+        ],
+        "unmapped_behaviors": [
+          {
+            "index": 2,
+            "sentence": "repurposed by BlackSuit actors to strengthen their foothold within the victim’s network"
+          },
+          {
+            "index": 3,
+            "sentence": "leveraging Chisel, Secure Shell (SSH) client, PuTTY, OpenSSH, and MobaXterm, to communicate with their C2 infrastructure"
+          },
+          {
+            "index": 4,
+            "sentence": "used RDP and legitimate operating system (OS) diagnostic tools to move laterally across a network"
+          },
+          {
+            "index": 5,
+            "sentence": "used RDP and PsExec as well but also use SMB to move laterally"
+          },
+          {
+            "index": 6,
+            "sentence": "used a legitimate admin account to remotely log on to the domain controller via SMB"
+          },
+          {
+            "index": 7,
+            "sentence": "deactivated antivirus software by modifying Group Policy Objects"
+          },
+          {
+            "index": 8,
+            "sentence": "using legitimate remote monitoring and management (RMM) software to maintain persistence in victim networks"
+          }
+        ],
+        "iocs": {
+          "ipv4": [],
+          "ipv6": [],
+          "urls": [],
+          "domains": [],
+          "emails": [],
+          "md5": [],
+          "sha1": [],
+          "sha256": [],
+          "cves": []
+        },
+        "summary": "The attacker is attempting to establish a two‑way channel with external command and control infrastructure and to transfer tools into the environment. Key defensive actions include restricting web‑based content, deploying network intrusion prevention systems, and filtering outbound traffic to block unauthorized connections. Monitoring for abnormal HTTPS traffic and unusual file downloads will help detect these activities."
+      }
+    },
+    {
+      "name": "scattered_spider",
+      "source": "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-320a",
+      "gold": [
+        "T1566",
+        "T1583.001",
+        "T1597.002",
+        "T1199"
+      ],
+      "predicted": [
+        "T1566",
+        "T1589.001"
+      ],
+      "status": "complete_with_unmapped",
+      "error": null,
+      "behaviors": 5,
+      "unmapped_behaviors": 3,
+      "retry_count": 1,
+      "strict": {
+        "tp": 1,
+        "fp": 1,
+        "fn": 3,
+        "precision": 0.5,
+        "recall": 0.25,
+        "f1": 0.3333
+      },
+      "parent": {
+        "tp": 1,
+        "fp": 1,
+        "fn": 3,
+        "precision": 0.5,
+        "recall": 0.25,
+        "f1": 0.3333
+      },
+      "final_report": {
+        "entries": [
+          {
+            "technique_id": "T1566",
+            "technique_name": "Phishing",
+            "tactics": [
+              "initial-access"
+            ],
+            "evidence_quote": "Scattered Spider intrusions historically began with broad phishing and smishing attempts against a target using organization-specific crafted domains",
+            "confidence": 0.9,
+            "mitigations": [
+              "M1017 User Training: Train users to identify social engineering techniques and phishing emails",
+              "M1021 Restrict Web-Based Content: Block or restrict access to suspicious file types and websites that can be used for phishing",
+              "M1054 Software Configuration: Enable anti-spoofing and email authentication mechanisms such as SPF and DKIM to filter messages based on validity checks of the sender domain",
+              "M1049 Antivirus/Antimalware: Use anti-virus to automatically quarantine suspicious files",
+              "M1031 Network Intrusion Prevention: Deploy network intrusion prevention systems to scan and remove malicious email attachments or links",
+              "M1047 Audit: Perform audits or scans of systems, permissions, insecure software, and insecure configurations to identify potential weaknesses"
+            ],
+            "detection_hint": "Monitor for unusual inbound email activity with attachments or embedded URLs that lead to new process execution or suspicious document behavior."
+          },
+          {
+            "technique_id": "T1589.001",
+            "technique_name": "Credentials",
+            "tactics": [],
+            "evidence_quote": "In some instances, the threat actors purchase employee or contractor credentials on illicit marketplaces such as Russia Market.",
+            "confidence": 0.9,
+            "mitigations": [
+              "M1056 Pre-compromise: Focus on minimizing exposure by limiting credential reuse, enforcing strong password policies, and monitoring for credential-dumping tools"
+            ],
+            "detection_hint": null
+          }
+        ],
+        "unmapped_behaviors": [
+          {
+            "index": 1,
+            "sentence": "Scattered Spider threat actors currently use a variety of methods to gain initial access to a targeted organization’s network."
+          },
+          {
+            "index": 3,
+            "sentence": "In other cases, the threat actors compromise third party services with access to several potential targeted organization’s networks."
+          },
+          {
+            "index": 4,
+            "sentence": "It is common for the threat actors to gather the personally identifiable information (PII) of users with elevated access to their network using online open-source information."
+          }
+        ],
+        "iocs": {
+          "ipv4": [],
+          "ipv6": [],
+          "urls": [],
+          "domains": [],
+          "emails": [],
+          "md5": [],
+          "sha1": [],
+          "sha256": [],
+          "cves": []
+        },
+        "summary": "The attackers began by sending broad phishing and smishing emails crafted with organization-specific domains, then leveraged stolen credentials purchased from illicit marketplaces to gain initial access. Key defensive actions include user training, restricting web-based content, configuring email authentication, deploying antivirus and network intrusion prevention, and conducting regular audits. Additionally, limiting credential reuse and enforcing strong password policies helps mitigate credential-based attacks."
+      }
+    }
+  ]
+}
