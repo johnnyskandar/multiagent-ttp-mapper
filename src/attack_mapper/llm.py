@@ -6,6 +6,7 @@ Provider imports are done inside the functions so importing this module is cheap
 and does not require any API key.
 """
 
+import re
 from collections.abc import Callable
 
 from langchain_core.embeddings import Embeddings
@@ -120,9 +121,33 @@ def enable_llm_cache() -> bool:
         from langchain_community.cache import SQLiteCache
 
     config.LLM_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    set_llm_cache(SQLiteCache(database_path=str(config.LLM_CACHE_PATH)))
+    set_llm_cache(_normalized_cache_class(SQLiteCache)(database_path=str(config.LLM_CACHE_PATH)))
     _cache_state = "on"
     return True
+
+
+# On a cache hit langchain-core adds "total_cost": 0 to the cached AIMessage's usage_metadata.
+# That message is part of the next tool-loop prompt, so without this the next step's cache key
+# never matches the one stored by the original live run.
+_CACHE_HIT_COST = re.compile(r', "total_cost": 0(?=\})')
+
+
+def cache_key_prompt(prompt: str) -> str:
+    """The prompt string with the cache-hit cost marker removed, used as the cache key."""
+    return _CACHE_HIT_COST.sub("", prompt)
+
+
+def _normalized_cache_class(base: type) -> type:
+    class NormalizedCache(base):
+        """LLM cache keyed on cache_key_prompt(prompt), so replays match the original run."""
+
+        def lookup(self, prompt: str, llm_string: str):
+            return super().lookup(cache_key_prompt(prompt), llm_string)
+
+        def update(self, prompt: str, llm_string: str, return_val) -> None:
+            super().update(cache_key_prompt(prompt), llm_string, return_val)
+
+    return NormalizedCache
 
 
 def disable_llm_cache() -> None:
