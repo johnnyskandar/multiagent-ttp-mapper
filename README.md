@@ -182,7 +182,8 @@ Report text is sent to Groq for the LLM calls. LLM responses are cached in plain
 
 ## Attribution
 
-- MITRE ATT&CK Enterprise, STIX 2.1 release 20.1, from https://github.com/mitre-attack/attack-stix-data. © The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation (https://attack.mitre.org/resources/legal-and-branding/terms-of-use/).
+- MITRE ATT&CK Enterprise, STIX 2.1 release 20.1, from https://github.com/mitre-attack/attack-stix-data. © The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation (https://attack.mitre.org/resources/legal-and-branding/terms-of-use/). Unofficial project, not affiliated with or endorsed by MITRE.
+- Course reference: the COE548 course repository https://github.com/samer-saabjr/COE549 (LangChain scripts and LangGraph notebooks), used as a reference for LangChain and LangGraph patterns.
 - CISA cybersecurity advisories AA23-136A, AA24-109A, AA23-061A, AA23-320A and AA24-131A (https://www.cisa.gov), US government works, used for the demo excerpts in `data/cisa/`.
-- Libraries (pinned in `requirements.txt`): LangGraph, LangChain (core, langchain-groq, langchain-community, langchain-huggingface), sentence-transformers, transformers, ChromaDB, Pydantic, tenacity, python-dotenv, SQLAlchemy, pytest.
+- Libraries (pinned in `requirements.txt`): LangGraph, LangChain (core, langchain-groq, langchain-community, langchain-huggingface), sentence-transformers, transformers, ChromaDB, Pydantic, tenacity, python-dotenv, SQLAlchemy, Streamlit (the app), pytest.
 - Embedding model `BAAI/bge-small-en-v1.5` by the Beijing Academy of Artificial Intelligence (MIT license).
