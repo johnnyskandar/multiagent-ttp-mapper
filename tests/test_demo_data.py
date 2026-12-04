@@ -27,7 +27,7 @@ def test_cisa_excerpt_has_source_and_clean_text(report):
     assert report.source and report.source.startswith("https://www.cisa.gov/news-events/cybersecurity-advisories/")
     assert any(m.startswith("Source: https://www.cisa.gov/") for m in report.metadata)
     assert "[T" not in report.text and "[TA" not in report.text, "inline IDs must be removed from the input"
-    assert "—" not in report.text
+    assert chr(0x2014) not in report.text  # no em dash
     assert not report.text.startswith("#")
     assert prepare_report_text(report.text) == report.text
     assert not is_attack_request(report.text), "a report that describes attacks must not be refused"

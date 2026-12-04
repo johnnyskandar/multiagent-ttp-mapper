@@ -160,6 +160,10 @@ A catch requires the expected rejection reason. The false rejection rate counts 
 | 2026-12-03 | Distinguish tools used for model calls from direct checks in the tool descriptions, including the Extractor's whole-report IOC inventory. | `tests/test_extractor.py::test_iocs_come_from_full_text_even_if_tool_args_are_truncated`, `tests/test_validator.py::test_valid_mapping_is_accepted_with_a_tool_audit_log` |
 | 2026-12-03 | Describe structured output and its single validation retry independently of provider backoff. | `src/attack_mapper/agents/common.py`, `tests/test_common.py` |
 | 2026-12-03 | Document the Validator prompt with both the deterministic gates and the untrusted-data safeguard. | `src/attack_mapper/prompts/validator.md`, `tests/test_validator.py` |
+| 2026-12-04 | CISA demo excerpts: five Technical Details excerpts from public advisories AA23-136A, AA24-109A, AA23-061A, AA23-320A, AA24-131A. The inline `[T####]` markers are removed from the input text and become the truth labels in `<name>.truth.json`, so the system cannot read the answer from the report. | `data/cisa/SOURCES.md`, `tests/test_demo_data.py` |
+| 2026-12-04 | Truth IDs are expressed in ATT&CK Enterprise 20.1. ID replacement: blacksuit (AA23-061A) lists `T1562.001 -> T1685` (T1562.001 Disable or Modify Tools is revoked in 20.1, replaced by T1685 with the same name). Exclusion: scattered_spider (AA23-320A) lists T1660 (Phishing in ATT&CK for Mobile), which is not an Enterprise technique, so it is not a truth label. Both are recorded in the truth files (`replacements`, `remapped`, `excluded_ids`). | `data/cisa/blacksuit.truth.json`, `data/cisa/scattered_spider.truth.json`, `tests/test_demo_data.py::test_truth_ids_exist_in_attack_catalog` |
+| 2026-12-04 | Labeled dataset: 13,968 procedure-example rows (2,794 test, 11,174 dev, seed 548, test fraction 0.2), active techniques and sources only, 60 to 400 characters, identical sentences merged into multi-label rows. | `eval/results/dataset_20261204-013556.json`, `tests/test_build_dataset.py` |
+| 2026-12-04 | Groq requests are counted by wrapping the SDK's `create` method in eval and demo code (cache hits are free and not counted) and paced to stay under 7,000 tokens per minute. Without pacing, a demo run made 112 requests of which 60 were 429 rate-limit retries. | `eval/llm_budget.py`, `eval/runs/groq_calls.jsonl` (local ledger) |
 
 ## Open issues
 
@@ -169,6 +173,14 @@ A catch requires the expected rejection reason. The false rejection rate counts 
 ## Report drafts
 
 Drafts for the final report, written from the code, the notes above and real command output on 2026-12-01. Items in square brackets need a check or an update before submission.
+
+### 1. Overview and multi-agent motivation (P4 draft)
+
+Security analysts map threat reports to MITRE ATT&CK by hand: they find each attacker action in the text and look up the technique ID that describes it. This system automates that mapping. It takes a plain-text report and returns the ATT&CK techniques it contains, each with a verbatim evidence quote, a confidence, ATT&CK mitigations and a detection hint, plus the indicators of compromise in the text, and it answers follow-up questions about the result.
+
+Why several agents instead of one model call. Retrieval alone is not enough: the B1 baseline (top-1 vector search result, no LLM) finds the labeled technique first for only 33.7% of 2,794 test procedure sentences, but the right technique is among the top 10 candidates for 70.3% (`eval/results/eval_20261204-084257.json`). Choosing among candidates needs reasoning over the sentence. Reasoning alone is also risky: a single LLM agent (B2) can name technique IDs it never retrieved or that do not exist, and nothing checks its evidence. The multi-agent graph (B3) splits the work so each step can be checked. The Extractor keeps only verbatim attacker actions; the Mapper may choose only IDs retrieved for that sentence; the Validator rejects unknown or deprecated IDs and quotes not in the report before the model judges semantic fit, and sends rejected behaviors back to the Mapper; the Advisor rebuilds the report from validated mappings and keeps only mitigations retrieved for each technique.
+
+What the measurements show so far (section 10). On the five CISA excerpts, B3 output 5 techniques, 4 of them listed by the advisory (strict precision 0.800) and none invented (hallucinated-ID rate 0.000), but it found only 4 of 32 listed techniques (recall 0.125). The Validator caught 20 of 20 planted errors and also rejected 3 of 5 correct mappings, so the checks that keep precision high also cost recall. B2 and B3 could not be compared on the same test rows in this session because the Groq free tier daily token limit stopped both runs before the first row finished (`eval/results/eval_20261204-092024.json`, `eval/results/eval_20261204-092427.json`). [Rerun `python -m eval.run_eval --rows 8 --yes` when the quota resets and update this paragraph with the B1 vs B2 vs B3 comparison.]
 
 ### 2. System architecture
 
@@ -295,6 +307,90 @@ Validator: the local ID and quote checks gate each proposal before the model run
 Advisor: the role is a defensive security advisor who uses only retrieved mitigation and detection text and never describes how to carry out an attack. Each mitigation is written as `M#### Name: one concrete action`, the detection hint is one sentence and the summary is 2 to 3 sentences. The node copies technique IDs, names, quotes and confidence from the accepted mappings, so the model only writes text.
 
 Follow-up: the role is the same defensive advisor, answering in at most 4 sentences from the report, the earlier questions and answers, and retrieval only for facts the report lacks. It must never state an ID that is not in the report or a tool result from that answer, and it uses the earlier turns for references such as "that technique". The node removes any other ID from the answer and gives the model only the last 6 messages of history.
+
+### 10. Results and testing (P4 draft)
+
+Every number here comes from a file in `eval/results/`, which also stores the command that produced it. Model `openai/gpt-oss-20b` on Groq, ATT&CK Enterprise 20.1, embeddings `BAAI/bge-small-en-v1.5`, LLM cache on.
+
+Data. Labeled procedure examples (`uses` sentences) from ATT&CK 20.1: 13,968 rows, 2,794 test and 11,174 dev, seed 548 (`dataset_20261204-013556.json`). Five CISA advisory excerpts with the technique IDs each advisory lists inline (`data/cisa/`, 32 truth IDs in total).
+
+Mapping quality (micro averages; strict = exact ID, parent = parent technique; hallucinated = predicted IDs that are not active ATT&CK techniques):
+
+| System | Data | n | Precision (strict) | Recall (strict) | F1 (strict) | F1 (parent) | Hallucinated-ID rate | File |
+|---|---|---|---|---|---|---|---|---|
+| B1 retrieval top-1 | test split | 2,794 sentences | 0.337 | 0.335 | 0.336 | 0.423 | 0.000 | `eval_20261204-084257.json` |
+| B1 retrieval top-1 | first 8 test rows | 8 sentences | 0.250 | 0.250 | 0.250 | 0.250 | 0.000 | `eval_20261204-092024.json` |
+| B2 one LLM agent | first 8 test rows | 0 finished | not measured | | | | | `eval_20261204-092024.json`, `eval_20261204-092427.json` |
+| B3 full graph | first 8 test rows | 0 finished | not measured | | | | | same |
+| B3 full graph | CISA excerpts | 5 reports, 32 truth IDs | 0.800 | 0.125 | 0.216 | 0.229 | 0.000 (0 of 5) | `cisa_20261204-090503.json` |
+
+B2 and B3 on the test rows: both runs stopped with `RateLimitWaitTooLong` (Groq asked for a 153 to 460 s wait, above the 60 s cap), which the client reports as the likely daily token limit. B3 spent 17 requests on the first row before the stop; no row finished, so no B2 or B3 test-split number exists. B1 numbers on the same rows are kept for the later comparison.
+
+Retrieval (recall@k, `search_techniques`, 2,794 test sentences, 0 search errors, `eval_20261204-084257.json`):
+
+| k | hit@k strict | hit@k parent | recall@k strict | recall@k parent |
+|---|---|---|---|---|
+| 1 | 0.337 | 0.373 | 0.336 | 0.372 |
+| 5 | 0.606 | 0.642 | 0.605 | 0.641 |
+| 10 | 0.703 | 0.733 | 0.702 | 0.732 |
+
+Validator on planted errors (P3's `eval/planted_errors.py`, `python -m eval.planted_errors --limit 5 --seed 0`, 5 test rows, 25 cases, 39 Groq requests, 0 execution errors, `planted_errors_20261204-091214-260573.json`):
+
+| Planted error | Caught |
+|---|---|
+| unknown_id | 5 / 5 |
+| deprecated_id | 5 / 5 |
+| quote_not_found | 5 / 5 |
+| semantic_mismatch (heuristic negatives: different parent, disjoint tactics) | 5 / 5 |
+| Overall catch rate | 20 / 20 = 1.00 |
+| False rejection rate on the 5 clean controls | 3 / 5 = 0.60 |
+
+The first three reasons are decided by deterministic code, so 5 of 5 is expected; the semantic negatives are heuristic and easy (disjoint tactics). The false rejection rate is the main finding: on 3 of 5 correct mappings the model judged a semantic mismatch, which matches the low recall on the CISA excerpts. With only 5 clean controls this rate is a rough estimate.
+
+Worst techniques for B1 (strict recall per gold technique with at least 10 test rows; 83 techniques qualify; `per_technique_20261204-090607.json`):
+
+| Technique | Name | Recall | Rows |
+|---|---|---|---|
+| T1071.001 | Web Protocols | 0.000 | 0 / 41 |
+| T1005 | Data from Local System | 0.000 | 0 / 27 |
+| T1570 | Lateral Tool Transfer | 0.000 | 0 / 13 |
+| T1480 | Execution Guardrails | 0.000 | 0 / 12 |
+| T1553.002 | Code Signing | 0.000 | 0 / 12 |
+
+Per CISA excerpt (B3, `cisa_20261204-090503.json`):
+
+| Excerpt | Behaviors | Truth IDs | Mapped | Strict F1 | Status |
+|---|---|---|---|---|---|
+| akira (AA24-109A) | 6 | 7 | T1136.002 | 0.25 | complete_with_unmapped |
+| bianlian (AA23-136A) | 4 | 9 | T1021.001, T1190 | 0.18 | complete_with_unmapped |
+| black_basta (AA24-131A) | 7 | 5 | T1190 | 0.33 | complete_with_unmapped |
+| blacksuit (AA23-061A) | 9 | 7 | T1105 | 0.25 | complete_with_unmapped |
+| scattered_spider (AA23-320A) | 4 | 4 | none | 0.00 | error: the model called a tool inside the Mapper's structured-output step twice (Groq `400 tool_use_failed`) |
+
+Example (black_basta). The advisory lists T1566, T1190, T1078, T1566.004 and T1204 for the three excerpted paragraphs. The system extracted 7 behaviors and mapped one: T1190 Exploit Public-Facing Application (initial-access), evidence "Black Basta affiliates began exploiting ConnectWise vulnerability CVE-2024-1709.", confidence 0.7, with mitigations retrieved for T1190 (for example "M1051 Update Software: Apply patch management for externally exposed applications to remediate known vulnerabilities.") and the detection hint "Monitor for abnormal request patterns to public endpoints, elevated 4xx/5xx responses, or unusual HTTP methods/paths that may indicate crafted exploit traffic." The other 6 behaviors (spearphishing, valid credentials, the phone social engineering campaign and the remote access tool download) ended unmapped. The mapping it gave is correct; the misses are recall.
+
+Testing. `python -m pytest -q`: 266 passed, 1 xfailed (the known macro retrieval query), 7 live tests deselected (marked `llm`), offline with fake LLMs. The live `-m llm` tests were not run in this session. The full demo ran against Groq (`demo/demo_output.txt`).
+
+Cost in this session: 276 Groq requests in total (demo 138, CISA 76, planted errors 39, test-split runs 21, plus 2 in a crashed planted-error attempt), from the local ledger `eval/runs/groq_calls.jsonl`. After pacing was added, no request hit the per-minute limit.
+
+### 12. Team contributions (P4 draft)
+
+From `git log` on `main` (2026-12-04) and the ownership column of `docs/interfaces.md`. [The team should confirm which member is P1 and which is P2: the P1-owned foundation and some P2-owned files (RAG, first Mapper version) were committed by the same author, so the mapping of names to P1 and P2 is not stated here.]
+
+Commits by author (as recorded by git; squash-merged PRs count as one commit each):
+
+| Author | Commits | Dates | Areas (from the commit subjects) |
+|---|---|---|---|
+| johnnyskandar | 5 | 2026-11-18 to 11-30 | project skeleton, repo tooling, ATT&CK data pipeline, RAG index, agent helpers, model selection, spec deviations |
+| Charbel Jello | 8 | 2026-12-01 | Extractor and IOC tool, Mapper, Advisor, Follow-up, error paths, backoff, recall@k, report drafts for sections 2 to 11 |
+| Omar (P3) | 4 | 2026-12-03 | offline ATT&CK verification tools, Validator, planted-error evaluation, report sections and interfaces |
+| Mouaz Amoud (P4) | 11 merged PRs (#1 to #11) | 2026-12-04 | CISA demo data, metrics, labeled dataset, baselines and evaluation runner, demo, Groq call pacing, CISA runner, per-technique analysis, results, documentation |
+
+Ownership in `docs/interfaces.md`: P1 23 rows (config, LLM factory, state, graph, run, CLI, shared agent helpers, refusal, no_results), P2 16 rows (Extractor, Mapper, Advisor, Follow-up, STIX loader, index, retrievers, IOC tool, recall@k), P3 5 rows (ATT&CK index, ID validation, quote check, Validator, planted errors), P4 7 rows (dataset, metrics, baselines, evaluation runner, call budget, demo inputs, demo).
+
+P4 (Mouaz Amoud): five CISA demo excerpts with truth files (`data/cisa/`), demo inputs (`data/demo/`), `eval/build_dataset.py`, `eval/metrics.py`, `eval/baselines.py`, `eval/run_eval.py`, `eval/run_cisa.py`, `eval/per_technique.py`, `eval/llm_budget.py` (Groq request counting and pacing), `eval/cisa.py`, `demo/run_demo.py`, their offline tests, all evaluation runs in `eval/results/`, `docs/rubric_map.md`, `docs/video_script.md`, `README.md`, and sections 1, 10 and 12.
+
+P3 items completed by P4 after P3 finished: the planted-error evaluation was run for the first time (`eval/results/planted_errors_20261204-091214-260573.json`, the Validator catch rate in section 10); a 2-line change in `eval/planted_errors.py` `evaluate_cases` records a provider exception on one case (a Groq `400 tool_use_failed` crashed the first run) as that case's execution error, which the script already excludes from its rates, with the new test `tests/test_planted_errors_provider_errors.py`. P3's code, tests and report sections 4, 5 (custom tools) and 6 were otherwise complete; no other P3 file was changed.
 
 ### 11. Setup and reproducibility
 

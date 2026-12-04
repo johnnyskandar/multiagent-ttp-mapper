@@ -1,15 +1,161 @@
 # multiagent-ttp-mapper
-Multi-agent LangGraph system that maps cyber threat reports to MITRE ATT&amp;CK techniques, with RAG, validation tools, and defense suggestions.
 
-## Setup (Windows PowerShell)
+Multi-agent LangGraph system that maps cyber threat reports to MITRE ATT&CK techniques, with RAG over the official ATT&CK data, validation tools, and defense suggestions (COE548 course project).
 
-```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-pip install -e .
-git config core.hooksPath scripts/hooks   # strips Co-authored-by lines from commit messages
-Copy-Item .env.example .env               # then fill in your own values, never commit .env
+You give it a plain-text threat report. It returns a JSON report with:
+- the ATT&CK techniques it found, each with a verbatim evidence quote and a confidence;
+- ATT&CK mitigations and a detection hint for each technique;
+- the indicators of compromise in the text (IPs, domains, URLs, hashes, CVEs).
+
+You can then ask follow-up questions about that report.
+
+## How it works
+
+One LangGraph `StateGraph` over a shared Pydantic state (`src/attack_mapper/graph.py`, `state.py`). The flow:
+
+```
+report -> route_entry -> refusal                          (request for offensive help, no LLM)
+                      -> extractor -> no_results          (no attacker behavior)
+                                   -> mapper -> validator -> mapper (retry with rejection reasons)
+                                                          -> advisor -> final report
+follow-up question on the same thread -> followup
 ```
 
-Data, index, tests and CLI commands: see [docs/interfaces.md](docs/interfaces.md).
+| Agent | Role | Tools |
+|---|---|---|
+| Extractor | Lists each attacker action as a verbatim sentence, extracts IOCs | `extract_iocs` (custom regex tool) |
+| Mapper | Maps each behavior to one ATT&CK technique from vector search results | `retrieve_techniques` (Chroma RAG) |
+| Validator | Rejects unknown or deprecated IDs and quotes not in the report, then checks semantic fit | `validate_technique_id`, `check_evidence_quote` (custom offline tools) |
+| Advisor | Writes mitigations, detection hints and a summary for validated mappings only | `retrieve_mitigations` (Chroma RAG) |
+| Follow-up | Answers questions about the finished report, with conversation history | both retrievers |
+
+The model can only choose IDs that retrieval returned, and code checks every ID, quote and mitigation it outputs. Details: `docs/interfaces.md` (every module and its test), `docs/report_notes.md` (decisions and numbers), `docs/rubric_map.md` (guideline items mapped to code and demo).
+
+## Requirements
+
+- Python 3.12 (3.11 or newer works)
+- A free Groq API key (https://console.groq.com/keys)
+- About 4 GB of disk for Python packages (PyTorch comes with sentence-transformers), 55 MB for the ATT&CK data, and about 100 MB for the vector index and embedding model
+
+## Setup
+
+### Windows (PowerShell)
+
+```powershell
+git clone https://github.com/johnnyskandar/multiagent-ttp-mapper
+cd multiagent-ttp-mapper
+py -3.12 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m pip install -e .
+git config core.hooksPath scripts/hooks
+Copy-Item .env.example .env
+notepad .env        # set GROQ_API_KEY; never commit .env
+```
+
+### Linux / macOS
+
+```bash
+git clone https://github.com/johnnyskandar/multiagent-ttp-mapper
+cd multiagent-ttp-mapper
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install -e .
+git config core.hooksPath scripts/hooks
+cp .env.example .env
+nano .env           # set GROQ_API_KEY; never commit .env
+```
+
+The commands below use the Windows form `.venv\Scripts\python.exe`. On Linux/macOS use `.venv/bin/python` and forward slashes.
+
+### Groq key and settings (`.env`)
+
+| Variable | Needed | Value |
+|---|---|---|
+| `GROQ_API_KEY` | yes | your key from console.groq.com |
+| `LLM_MODEL` | yes | `openai/gpt-oss-20b` (already in `.env.example`) |
+| `LLM_CACHE` | no | `1` (default) caches LLM responses in `llm_cache/`, so repeated runs are free |
+| `HF_HUB_OFFLINE` | no | set to `1` after the index is built, so the embedding model never contacts the Hugging Face Hub |
+
+All variables and defaults are listed in `.env.example`.
+
+### Data and index (one time, no API key needed)
+
+```powershell
+.venv\Scripts\python.exe scripts/fetch_attack_data.py          # MITRE ATT&CK Enterprise 20.1, about 55 MB
+.venv\Scripts\python.exe -m attack_mapper.rag.stix_loader      # prints counts
+.venv\Scripts\python.exe -m attack_mapper.rag.build_index      # builds chroma_db/ on CPU, a few minutes
+.venv\Scripts\python.exe -m eval.build_dataset                 # eval/data/labeled.jsonl (already committed)
+```
+
+## Tests
+
+```powershell
+.venv\Scripts\python.exe -m pytest -q          # offline: fake LLMs, no API key, no quota
+.venv\Scripts\python.exe -m pytest -m llm      # live Groq tests (needs the key and chroma_db/)
+```
+
+Data and index tests skip themselves when `data/attack/` or `chroma_db/` is missing.
+
+## Run
+
+```powershell
+# one report
+.venv\Scripts\python.exe -m attack_mapper.cli --report data\cisa\black_basta.txt --stream --print-messages
+# a report, then a follow-up question on the same thread
+.venv\Scripts\python.exe -m attack_mapper.cli --report data\cisa\akira.txt --follow-up "What mitigations apply to the credential dumping technique?"
+# show the Validator rejecting a planted bad ID and the retry loop
+.venv\Scripts\python.exe -m attack_mapper.cli --report data\cisa\black_basta.txt --force-bad-mapping --stream
+```
+
+Input is UTF-8 plain text, 50 to 20,000 characters. Follow-ups must run in the same command as their report, because the checkpointer (MemorySaver) lives in memory.
+
+## Demo
+
+```powershell
+.venv\Scripts\python.exe -m demo.run_demo                      # all six scenarios
+.venv\Scripts\python.exe -m demo.run_demo --scenario 2 4       # only some
+.venv\Scripts\python.exe -m demo.run_demo --no-messages --pause
+```
+
+1. Happy path on a CISA excerpt: streamed node updates, full message log, final report, and a comparison with the technique IDs the advisory lists.
+2. `--force-bad-mapping`: the Validator rejects the planted ID T9999 and the graph loops back to the Mapper.
+3. Text with no attacker activity: ends in `no_results`.
+4. Follow-up on the same `thread_id`: `get_state` shows the earlier report, then two questions where the second relies on the history.
+5. Refusal of a request for offensive help.
+6. The evaluation results table from `eval/results/`.
+
+Demo inputs: `data/cisa/` (five excerpts from public CISA advisories, with truth files; see `data/cisa/SOURCES.md`) and `data/demo/` (no-attack text and a refusal request).
+
+## Evaluation
+
+```powershell
+.venv\Scripts\python.exe -m eval.build_dataset                       # labeled procedure examples, fixed-seed dev/test split
+.venv\Scripts\python.exe -m eval.run_eval --rows 20                  # recall@k, B1, B2, B3; asks before using Groq quota
+.venv\Scripts\python.exe -m eval.run_eval --rows 10 --max-calls 200 --yes
+.venv\Scripts\python.exe -m eval.recall_at_k                         # retrieval only
+.venv\Scripts\python.exe -m eval.planted_errors --limit 5            # Validator catch rates on planted errors
+```
+
+- B1: retrieval top-1, no LLM.
+- B2: one LLM agent with the retrieval tool, no graph.
+- B3: the full multi-agent graph.
+- Metrics (`eval/metrics.py`): precision, recall and F1 (strict and parent-technique level), and the hallucinated-ID rate.
+
+Every run saves its numbers and the exact command to `eval/results/`.
+
+## APIs and cost
+
+| Service | Used for | Cost |
+|---|---|---|
+| Groq API, model `openai/gpt-oss-20b` | all chat LLM calls | free tier (8,000 tokens per minute limit); this project used no paid quota |
+| Local `BAAI/bge-small-en-v1.5` (sentence-transformers, CPU) | embeddings for the vector index | free, runs locally; downloaded once from Hugging Face |
+| GitHub (raw.githubusercontent.com) | ATT&CK STIX download | free |
+
+Report text is sent to Groq for the LLM calls. LLM responses are cached in plain text in `llm_cache/` (gitignored); set `LLM_CACHE=0` to turn the cache off.
+
+## Attribution
+
+- MITRE ATT&CK Enterprise, STIX 2.1 release 20.1, from https://github.com/mitre-attack/attack-stix-data. © The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation (https://attack.mitre.org/resources/legal-and-branding/terms-of-use/).
+- CISA cybersecurity advisories AA23-136A, AA24-109A, AA23-061A, AA23-320A and AA24-131A (https://www.cisa.gov), US government works, used for the demo excerpts in `data/cisa/`.
+- Libraries (pinned in `requirements.txt`): LangGraph, LangChain (core, langchain-groq, langchain-community, langchain-huggingface), sentence-transformers, transformers, ChromaDB, Pydantic, tenacity, python-dotenv, SQLAlchemy, pytest.
+- Embedding model `BAAI/bge-small-en-v1.5` by the Beijing Academy of Artificial Intelligence (MIT license).

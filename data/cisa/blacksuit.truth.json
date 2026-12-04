@@ -12,6 +12,9 @@
     "T1685"
   ],
   "note": "Technique IDs that the advisory itself lists inline in the excerpted paragraphs, expressed as active ATT&CK Enterprise 20.1 IDs.",
+  "replacements": [
+    "T1562.001 -> T1685"
+  ],
   "remapped": [
     {
       "advisory_id": "T1562.001",
