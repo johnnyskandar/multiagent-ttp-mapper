@@ -66,61 +66,102 @@ def message_count(chat_id: str) -> int:
 # running the graph ---------------------------------------------------------------
 
 
-def run_with_status(events_iter, chat_id: str, label: str) -> tuple[AgentState | None, Trace, str | None]:
-    """Consume stream_report events inside st.status with a live step list.
+def dev_mode() -> bool:
+    """Developer mode (sidebar toggle): shows the pipeline, Under the hood and demo controls."""
+    return bool(st.session_state.get("dev_mode"))
+
+
+class _RunRecorder:
+    """Turns stream_report events into the stored trace, the final state and the next pending node."""
+
+    def __init__(self, chat_id: str):
+        self.chat_id = chat_id
+        self.events: list[list] = []
+        self.state: AgentState | None = None
+        self.pending: str | None = None
+        self.label: str | None = None
+
+    def handle(self, event: tuple) -> None:
+        kind = event[0]
+        if kind == "node":
+            self.events.append(["node", event[1], list(event[2])])
+            self.pending = ui.NEXT_NODE.get(event[1])
+            self.label = f"{ui.NODE_LABELS.get(event[1], event[1])}: done"
+        elif kind == "route":
+            _, router, target, retry_count = event
+            info: dict = {}
+            if router == "route_after_validator" and target == "mapper":
+                values = GRAPH.get_state(thread_config(self.chat_id)).values
+                rejections = values.get("rejections") or []
+                info = {
+                    "rejections": len(rejections),
+                    "max_retries": values.get("max_retries", config.MAX_RETRIES),
+                    "details": [f"{r.technique_id}: {r.reason.value}" for r in rejections][:4],
+                }
+            self.events.append(["route", router, target, retry_count, info])
+            self.pending = target
+            self.label = f"{ui.NODE_LABELS.get(target, target)} ..."
+        elif kind == "error":
+            self.events.append(["error", event[1]])
+            self.pending = None
+        elif kind == "done":
+            self.state = event[1]
+            self.pending = None
+
+
+def run_with_status(
+    events_iter, chat_id: str, label: str, spinner_text: str
+) -> tuple[AgentState | None, Trace, str | None]:
+    """Consume stream_report events. Developer mode shows st.status with a live step list;
+    otherwise a single spinner. The trace is recorded either way.
 
     Returns (final state, trace of this run, input error). Never raises.
     """
     before = message_count(chat_id)
-    trace_events: list[list] = []
-    state: AgentState | None = None
+    rec = _RunRecorder(chat_id)
     input_error: str | None = None
     started = time.monotonic()
-    with st.status(label, expanded=True) as status:
-        steps = st.empty()
-        pending: str | None = None
+
+    def consume(on_event=None) -> None:
+        nonlocal input_error
         try:
             for event in events_iter:
-                kind = event[0]
-                if kind == "node":
-                    trace_events.append(["node", event[1], list(event[2])])
-                    pending = ui.NEXT_NODE.get(event[1])
-                    status.update(label=f"{ui.NODE_LABELS.get(event[1], event[1])}: done")
-                elif kind == "route":
-                    _, router, target, retry_count = event
-                    info: dict = {}
-                    if router == "route_after_validator" and target == "mapper":
-                        values = GRAPH.get_state(thread_config(chat_id)).values
-                        rejections = values.get("rejections") or []
-                        info = {
-                            "rejections": len(rejections),
-                            "max_retries": values.get("max_retries", config.MAX_RETRIES),
-                            "details": [f"{r.technique_id}: {r.reason.value}" for r in rejections][:4],
-                        }
-                    trace_events.append(["route", router, target, retry_count, info])
-                    pending = target
-                    status.update(label=f"{ui.NODE_LABELS.get(target, target)} ...")
-                elif kind == "error":
-                    trace_events.append(["error", event[1]])
-                    pending = None
-                elif kind == "done":
-                    state = event[1]
-                    pending = None
-                steps.html(ui.timeline_html(trace_events, pending))
+                rec.handle(event)
+                if on_event:
+                    on_event()
         except InputError as exc:
             input_error = str(exc)
         except Exception as exc:  # stream_report already catches graph errors; this is a last guard
-            trace_events.append(["error", error_line(exc)])
-            steps.html(ui.timeline_html(trace_events))
+            rec.events.append(["error", error_line(exc)])
+            rec.pending = None
+            if on_event:
+                on_event()
+
+    if dev_mode():
+        with st.status(label, expanded=True) as status:
+            steps = st.empty()
+
+            def show() -> None:
+                steps.html(ui.timeline_html(rec.events, rec.pending))
+                if rec.label:
+                    status.update(label=rec.label)
+
+            consume(show)
+            duration = time.monotonic() - started
+            failed = input_error or rec.state is None or rec.state.status.value == "error"
+            status.update(
+                label=f"Finished in {duration:.1f} s" if not failed else f"Stopped after {duration:.1f} s",
+                state="error" if failed else "complete",
+                expanded=False,
+            )
+    else:
+        with st.spinner(spinner_text):
+            consume()
         duration = time.monotonic() - started
-        failed = input_error or state is None or state.status.value == "error"
-        status.update(
-            label=f"Finished in {duration:.1f} s" if not failed else f"Stopped after {duration:.1f} s",
-            state="error" if failed else "complete",
-            expanded=False,
-        )
+
+    state = rec.state
     messages = state.messages[before:] if state is not None else []
-    trace = Trace(events=trace_events, messages=messages_to_dict(messages), duration_s=round(duration, 2))
+    trace = Trace(events=rec.events, messages=messages_to_dict(messages), duration_s=round(duration, 2))
     return state, trace, input_error
 
 
@@ -132,7 +173,8 @@ def start_analysis(text: str, source: str | None) -> None:
     except InputError as exc:
         st.session_state["flash"] = ("error", str(exc))
         st.rerun()
-    force = bool(st.session_state.get("force_bad"))
+    # The demo control only exists in developer mode; never apply it while hidden.
+    force = dev_mode() and bool(st.session_state.get("force_bad"))
     chat = store.create(text, fallback_title(text, source), source=source, force_bad_mapping=force)
     st.session_state["active"] = chat.id
     render_report_bubble(chat)
@@ -140,7 +182,8 @@ def start_analysis(text: str, source: str | None) -> None:
         if len(text) > config.MAX_REPORT_CHARS:
             st.warning(f"The report is {len(text):,} characters; only the first {config.MAX_REPORT_CHARS:,} are analyzed.")
         state, trace, input_error = run_with_status(
-            stream_report(text, chat.id, force_bad_mapping=force), chat.id, "Analyzing the report"
+            stream_report(text, chat.id, force_bad_mapping=force), chat.id, "Analyzing the report",
+            "Analyzing report...",
         )
     if input_error or state is None:
         store.update(chat.id, status="error", error=input_error or "The run did not return a state.", trace=trace.model_dump())
@@ -165,7 +208,8 @@ def ask_followup(chat: Chat, question: str) -> None:
         st.markdown(question)
     with st.chat_message("assistant", avatar=":material/shield:"):
         state, trace, input_error = run_with_status(
-            stream_report("", chat.id, follow_up=question), chat.id, "Answering the follow-up"
+            stream_report("", chat.id, follow_up=question), chat.id, "Answering the follow-up",
+            "Answering...",
         )
     turn = FollowUpTurn(question=question, trace=trace)
     if input_error or state is None:
@@ -194,7 +238,7 @@ def render_report_bubble(chat: Chat) -> None:
 
 
 def render_under_the_hood(trace: Trace | None, chat: Chat) -> None:
-    if trace is None:
+    if trace is None or not dev_mode():
         return
     live = get_store().is_live(chat)
     with st.expander("Under the hood", icon=":material/account_tree:"):
@@ -320,12 +364,19 @@ def render_sidebar(store: ChatStore, active: str | None) -> None:
             readonly = "" if store.is_live(chat) else ui.badge("readonly", "read-only")
             st.html(f'<div class="chat-meta">{ui.esc(ui.rel_time(chat.created_at))} {ui.badge(kind)} {readonly}</div>')
 
-        with st.expander("Advanced", icon=":material/tune:"):
-            st.toggle(
-                "Force bad mapping (demo)", key="force_bad",
-                help="The Mapper's first answer gets the fake ID T9999, so the Validator rejects it and the graph loops back.",
-            )
-            st.caption(f"Model: {config.LLM_MODEL or 'not set'} on Groq. LLM cache: {'on' if config.LLM_CACHE else 'off'}.")
+        if dev_mode():
+            with st.expander("Advanced", icon=":material/tune:"):
+                st.toggle(
+                    "Force bad mapping (demo)", key="force_bad",
+                    help="The Mapper's first answer gets the fake ID T9999, so the Validator rejects it and the graph loops back.",
+                )
+                st.caption(f"Model: {config.LLM_MODEL or 'not set'} on Groq. LLM cache: {'on' if config.LLM_CACHE else 'off'}.")
+
+        st.divider()
+        st.toggle(
+            "Developer mode", key="dev_mode",
+            help="Show the live pipeline steps, the Under the hood tabs (messages, state, graph) and demo controls.",
+        )
 
 
 # page --------------------------------------------------------------------------
@@ -335,6 +386,7 @@ def main() -> None:
     inject_css()
     store = get_store()
     st.session_state.setdefault("active", None)
+    st.session_state.setdefault("dev_mode", False)
     active_chat = store.get(st.session_state["active"])
     if active_chat is None:
         st.session_state["active"] = None
