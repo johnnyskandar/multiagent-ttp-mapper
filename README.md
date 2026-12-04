@@ -16,10 +16,13 @@ One LangGraph `StateGraph` over a shared Pydantic state (`src/attack_mapper/grap
 ```
 report -> route_entry -> refusal                          (request for offensive help, no LLM)
                       -> extractor -> no_results          (no attacker behavior)
+                                   -> question            (app mode only: short input, no behaviors)
                                    -> mapper -> validator -> mapper (retry with rejection reasons)
                                                           -> advisor -> final report
 follow-up question on the same thread -> followup
 ```
+
+The `question` branch is taken only when the Streamlit app runs the graph (`mode="auto"`): an input under 400 characters in which the Extractor found no attacker behavior is answered as a defensive security question. The CLI, demo and evaluation use the default `mode="report"`, where such input ends at `no_results`.
 
 | Agent | Role | Tools |
 |---|---|---|
@@ -99,13 +102,14 @@ Data and index tests skip themselves when `data/attack/` or `chroma_db/` is miss
 ## Run
 
 ```powershell
-# one report
-.venv\Scripts\python.exe -m attack_mapper.cli --report data\cisa\black_basta.txt --stream --print-messages
-# a report, then a follow-up question on the same thread
-.venv\Scripts\python.exe -m attack_mapper.cli --report data\cisa\akira.txt --follow-up "What mitigations apply to the credential dumping technique?"
-# show the Validator rejecting a planted bad ID and the retry loop
-.venv\Scripts\python.exe -m attack_mapper.cli --report data\cisa\black_basta.txt --force-bad-mapping --stream
+# one report: streamed node updates and the full message log; the Validator rejects a
+# planted bad ID (T9999) and the graph loops back to the Mapper
+.venv\Scripts\python.exe -m attack_mapper.cli --report data\cisa\black_basta.txt --force-bad-mapping --stream --print-messages
+# the same report, then a follow-up question on the same thread
+.venv\Scripts\python.exe -m attack_mapper.cli --report data\cisa\black_basta.txt --force-bad-mapping --follow-up "Which of the mapped techniques is about initial access, and what mitigations apply to it?"
 ```
+
+These examples use black_basta with `--force-bad-mapping`: on the team's machines that run is in the local LLM cache (`llm_cache/`, gitignored) and replays without Groq calls. On a fresh clone the first run calls Groq, and later runs replay from the cache. A follow-up question makes a few live Groq calls the first time it is asked.
 
 Input is UTF-8 plain text, 50 to 20,000 characters. Follow-ups must run in the same command as their report, because the checkpointer (MemorySaver) lives in memory.
 
@@ -139,12 +143,14 @@ The chat list is saved in `app_data/chats.json` (gitignored). The MemorySaver li
 ## Demo
 
 ```powershell
-.venv\Scripts\python.exe -m demo.run_demo                      # all six scenarios
-.venv\Scripts\python.exe -m demo.run_demo --scenario 2 4       # only some
-.venv\Scripts\python.exe -m demo.run_demo --no-messages --pause
+.venv\Scripts\python.exe -m demo.run_demo --force-bad-mapping                 # all six scenarios
+.venv\Scripts\python.exe -m demo.run_demo --scenario 2 3 5 6                   # only some
+.venv\Scripts\python.exe -m demo.run_demo --force-bad-mapping --no-messages --pause
 ```
 
-1. Happy path on a CISA excerpt: streamed node updates, full message log, final report, and a comparison with the technique IDs the advisory lists.
+`--force-bad-mapping` makes scenarios 1 and 4 use the same black_basta run as scenario 2, which is the cached one (see Run above). Without it they analyze plain black_basta, which makes new Groq calls.
+
+1. Full run on a CISA excerpt: streamed node updates, full message log, final report, and a comparison with the technique IDs the advisory lists.
 2. `--force-bad-mapping`: the Validator rejects the planted ID T9999 and the graph loops back to the Mapper.
 3. Text with no attacker activity: ends in `no_results`.
 4. Follow-up on the same `thread_id`: `get_state` shows the earlier report, then two questions where the second relies on the history.
@@ -166,9 +172,29 @@ Demo inputs: `data/cisa/` (five excerpts from public CISA advisories, with truth
 - B1: retrieval top-1, no LLM.
 - B2: one LLM agent with the retrieval tool, no graph.
 - B3: the full multi-agent graph.
-- Metrics (`eval/metrics.py`): precision, recall and F1 (strict and parent-technique level), and the hallucinated-ID rate.
+- Metrics (`eval/metrics.py`):
+  - precision, recall and F1 (strict and parent-technique level);
+  - hallucinated-ID rate of the final predictions;
+  - hallucinated-ID rate **before the Validator** (the Mapper's first-pass proposals) and **after the Validator** (the accepted mappings), counted per mapping;
+  - **evidence validity**: the share of accepted mappings whose evidence quote occurs in the row text, with the same whitespace-folding, case-sensitive check as `tools/quote.py`.
+
+  B2 has no Validator and no quotes, so it reports only the "before" rate; the other two are `n/a`. For B3, each row in the result file also stores the Mapper's first-pass proposals and the accepted mappings (IDs and quotes).
 
 Every run saves its numbers and the exact command to `eval/results/`.
+
+Sharding: `--offset N --rows M` runs rows N to N+M-1 of the test split, in the fixed order of `eval/data/labeled.jsonl`, so several people can each run one shard on their own Groq key. Then merge the shard files into one result with combined metrics, the source files and their commands:
+
+```powershell
+# person 1, 2, 3, 4 (5 rows each)
+.venv\Scripts\python.exe -m eval.run_eval --offset 0  --rows 5 --systems b1 b2 b3 --max-calls 120
+.venv\Scripts\python.exe -m eval.run_eval --offset 5  --rows 5 --systems b1 b2 b3 --max-calls 120
+.venv\Scripts\python.exe -m eval.run_eval --offset 10 --rows 5 --systems b1 b2 b3 --max-calls 120
+.venv\Scripts\python.exe -m eval.run_eval --offset 15 --rows 5 --systems b1 b2 b3 --max-calls 120
+# rename each saved file to eval\results\shard_<n>.json, collect them, then:
+.venv\Scripts\python.exe -m eval.merge_results (Get-ChildItem eval\results\shard_*.json).FullName
+```
+
+On Linux/macOS pass the files with a shell glob: `python -m eval.merge_results eval/results/shard_*.json`. The merged file (`eval/results/merged_<time>.json`) reports gaps and rows that appear in more than one shard, and `demo.run_demo --scenario 6` shows the newest merged result.
 
 ## APIs and cost
 
@@ -177,6 +203,8 @@ Every run saves its numbers and the exact command to `eval/results/`.
 | Groq API, model `openai/gpt-oss-20b` | all chat LLM calls | free tier (8,000 tokens per minute limit); this project used no paid quota |
 | Local `BAAI/bge-small-en-v1.5` (sentence-transformers, CPU) | embeddings for the vector index | free, runs locally; downloaded once from Hugging Face |
 | GitHub (raw.githubusercontent.com) | ATT&CK STIX download | free |
+
+Total cost $0 (Groq free tier, local embeddings).
 
 Report text is sent to Groq for the LLM calls. LLM responses are cached in plain text in `llm_cache/` (gitignored); set `LLM_CACHE=0` to turn the cache off.
 
@@ -187,3 +215,5 @@ Report text is sent to Groq for the LLM calls. LLM responses are cached in plain
 - CISA cybersecurity advisories AA23-136A, AA24-109A, AA23-061A, AA23-320A and AA24-131A (https://www.cisa.gov), US government works, used for the demo excerpts in `data/cisa/`.
 - Libraries (pinned in `requirements.txt`): LangGraph, LangChain (core, langchain-groq, langchain-community, langchain-huggingface), sentence-transformers, transformers, ChromaDB, Pydantic, tenacity, python-dotenv, SQLAlchemy, Streamlit (the app), pytest.
 - Embedding model `BAAI/bge-small-en-v1.5` by the Beijing Academy of Artificial Intelligence (MIT license).
+
+AI coding assistants were used during development; all code was reviewed, tested and committed by the team members.
