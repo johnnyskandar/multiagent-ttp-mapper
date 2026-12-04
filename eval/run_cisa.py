@@ -80,6 +80,11 @@ def main(argv: list[str] | None = None, *, run=None, results_dir: Path | None = 
             except STOP_ERRORS as exc:
                 stopped = f"{type(exc).__name__}: {exc} (before {report.name})"
                 break
+            except Exception as exc:  # e.g. Groq 400 tool_use_failed raised out of the graph
+                rows.append({"name": report.name, "source": report.source, "gold": report.gold_ids, "predicted": [],
+                             "status": "exception", "error": f"{type(exc).__name__}: {exc}"[:300],
+                             "strict": round_metrics(prf([], report.gold_ids, "strict")),
+                             "parent": round_metrics(prf([], report.gold_ids, "parent"))})
             r = rows[-1]
             print(f"{r['name']:<17} status={r['status']:<22} strict F1={r['strict']['f1']:.2f} "
                   f"parent F1={r['parent']['f1']:.2f} predicted={r['predicted']} (Groq requests so far {counter.calls})")
