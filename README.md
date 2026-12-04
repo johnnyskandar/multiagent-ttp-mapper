@@ -109,6 +109,25 @@ Data and index tests skip themselves when `data/attack/` or `chroma_db/` is miss
 
 Input is UTF-8 plain text, 50 to 20,000 characters. Follow-ups must run in the same command as their report, because the checkpointer (MemorySaver) lives in memory.
 
+## Run the app
+
+A chat-style Streamlit interface over the same graph (`app/`). After the setup above:
+
+```powershell
+.venv\Scripts\python.exe -m streamlit run app/streamlit_app.py
+```
+
+It opens at http://localhost:8501.
+
+- Paste a threat report into the chat box, or pick one in the sidebar under **Try a sample** (the `data/cisa/` excerpts and the `data/demo/` inputs).
+- While the graph runs, a live step list shows each agent, the state keys it updated, and every routing decision, including the Validator's retry loop.
+- The answer shows one card per validated technique (linked to attack.mitre.org), with tactics, confidence, the evidence quote, mitigations and a detection hint. It also shows the IOCs and any unmapped behaviors, plus downloads as Markdown and JSON.
+- **Under the hood** shows the node timeline, every message of the run (System, Human, AI tool call request, Tool result, AI response), the checkpoint from `graph.get_state(config).values`, and the graph itself.
+- After a report, type follow-up questions into the same chat. They run on the same thread id, through the MemorySaver.
+- **Advanced > Force bad mapping (demo)** plants the fake ID T9999, so you can watch the Validator reject it and the graph loop back to the Mapper.
+
+The chat list is saved in `app_data/chats.json` (gitignored). The MemorySaver lives in memory, so after a restart the old chats are read-only: you can view them, but follow-up questions need a new analysis. Every run calls `run.stream_report`, which uses the same graph and MemorySaver as the CLI. With `LLM_CACHE=1`, a report that has already been analyzed replays from `llm_cache/`. Each new chat makes one short extra Groq call for its title, and falls back to the file name or the first words of the report if that call fails.
+
 ## Demo
 
 ```powershell

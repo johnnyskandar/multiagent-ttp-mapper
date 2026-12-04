@@ -1,0 +1,383 @@
+"""Chat-style Streamlit app for the ATT&CK Threat Report Mapper.
+
+    streamlit run app/streamlit_app.py
+
+Every run goes through attack_mapper.run.stream_report, so the app uses the same module-level
+graph and MemorySaver as the CLI. A chat id is its LangGraph thread_id. Chat metadata is kept
+in app_data/chats.json (app/store.py); chats from an earlier process are read-only because
+their checkpoint lived in that process's memory.
+"""
+
+import json
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+for _path in (ROOT, ROOT / "src"):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
+
+import streamlit as st  # noqa: E402
+
+st.set_page_config(page_title="ATT&CK Mapper", page_icon=":material/shield:", layout="centered")
+
+from langchain_core.messages import messages_from_dict, messages_to_dict  # noqa: E402
+
+from app import components as ui  # noqa: E402
+from app.store import Chat, ChatStore, FollowUpTurn, Trace  # noqa: E402
+from app.titles import fallback_title, make_title  # noqa: E402
+from attack_mapper import config  # noqa: E402
+from attack_mapper.run import GRAPH, InputError, error_line, prepare_report_text, stream_report  # noqa: E402
+from attack_mapper.state import AgentState  # noqa: E402
+from eval.cisa import DemoReport, cisa_reports, load_report  # noqa: E402
+
+APP_NAME = "ATT&CK Mapper"
+TAGLINE = "Multi-agent LangGraph app that maps threat reports to MITRE ATT&CK, validates every mapping and suggests defenses."
+
+
+# resources ---------------------------------------------------------------------
+
+
+@st.cache_resource
+def get_store() -> ChatStore:
+    return ChatStore()
+
+
+@st.cache_data
+def load_samples() -> list[DemoReport]:
+    demos = [load_report(p) for p in sorted(config.DEMO_DATA_DIR.glob("*.txt"))]
+    return cisa_reports() + demos
+
+
+def inject_css() -> None:
+    css = (Path(__file__).parent / "style.css").read_text(encoding="utf-8")
+    st.html(f"<style>{css}</style>")
+
+
+def thread_config(chat_id: str) -> dict:
+    return {"configurable": {"thread_id": chat_id}}
+
+
+def message_count(chat_id: str) -> int:
+    return len(GRAPH.get_state(thread_config(chat_id)).values.get("messages", []))
+
+
+# running the graph ---------------------------------------------------------------
+
+
+def run_with_status(events_iter, chat_id: str, label: str) -> tuple[AgentState | None, Trace, str | None]:
+    """Consume stream_report events inside st.status with a live step list.
+
+    Returns (final state, trace of this run, input error). Never raises.
+    """
+    before = message_count(chat_id)
+    trace_events: list[list] = []
+    state: AgentState | None = None
+    input_error: str | None = None
+    started = time.monotonic()
+    with st.status(label, expanded=True) as status:
+        steps = st.empty()
+        pending: str | None = None
+        try:
+            for event in events_iter:
+                kind = event[0]
+                if kind == "node":
+                    trace_events.append(["node", event[1], list(event[2])])
+                    pending = ui.NEXT_NODE.get(event[1])
+                    status.update(label=f"{ui.NODE_LABELS.get(event[1], event[1])}: done")
+                elif kind == "route":
+                    _, router, target, retry_count = event
+                    info: dict = {}
+                    if router == "route_after_validator" and target == "mapper":
+                        values = GRAPH.get_state(thread_config(chat_id)).values
+                        rejections = values.get("rejections") or []
+                        info = {
+                            "rejections": len(rejections),
+                            "max_retries": values.get("max_retries", config.MAX_RETRIES),
+                            "details": [f"{r.technique_id}: {r.reason.value}" for r in rejections][:4],
+                        }
+                    trace_events.append(["route", router, target, retry_count, info])
+                    pending = target
+                    status.update(label=f"{ui.NODE_LABELS.get(target, target)} ...")
+                elif kind == "error":
+                    trace_events.append(["error", event[1]])
+                    pending = None
+                elif kind == "done":
+                    state = event[1]
+                    pending = None
+                steps.html(ui.timeline_html(trace_events, pending))
+        except InputError as exc:
+            input_error = str(exc)
+        except Exception as exc:  # stream_report already catches graph errors; this is a last guard
+            trace_events.append(["error", error_line(exc)])
+            steps.html(ui.timeline_html(trace_events))
+        duration = time.monotonic() - started
+        failed = input_error or state is None or state.status.value == "error"
+        status.update(
+            label=f"Finished in {duration:.1f} s" if not failed else f"Stopped after {duration:.1f} s",
+            state="error" if failed else "complete",
+            expanded=False,
+        )
+    messages = state.messages[before:] if state is not None else []
+    trace = Trace(events=trace_events, messages=messages_to_dict(messages), duration_s=round(duration, 2))
+    return state, trace, input_error
+
+
+def start_analysis(text: str, source: str | None) -> None:
+    """Create a chat, run the graph on a new report with live progress, save the result."""
+    store = get_store()
+    try:
+        prepare_report_text(text)
+    except InputError as exc:
+        st.session_state["flash"] = ("error", str(exc))
+        st.rerun()
+    force = bool(st.session_state.get("force_bad"))
+    chat = store.create(text, fallback_title(text, source), source=source, force_bad_mapping=force)
+    st.session_state["active"] = chat.id
+    render_report_bubble(chat)
+    with st.chat_message("assistant", avatar=":material/shield:"):
+        if len(text) > config.MAX_REPORT_CHARS:
+            st.warning(f"The report is {len(text):,} characters; only the first {config.MAX_REPORT_CHARS:,} are analyzed.")
+        state, trace, input_error = run_with_status(
+            stream_report(text, chat.id, force_bad_mapping=force), chat.id, "Analyzing the report"
+        )
+    if input_error or state is None:
+        store.update(chat.id, status="error", error=input_error or "The run did not return a state.", trace=trace.model_dump())
+        st.rerun()
+    fields = {
+        "status": state.status.value,
+        "error": state.error,
+        "final_report": state.final_report.model_dump(mode="json") if state.final_report else None,
+        "trace": trace.model_dump(),
+    }
+    if ui.outcome(fields["status"], fields["error"]) != "refused":
+        fields["title"] = make_title(text, source)  # one short call, cached; falls back on error
+    store.update(chat.id, **fields)
+    st.rerun()
+
+
+def ask_followup(chat: Chat, question: str) -> None:
+    """Run a follow-up question on a live chat's thread and save the turn."""
+    store = get_store()
+    render_chat(chat)
+    with st.chat_message("user"):
+        st.markdown(question)
+    with st.chat_message("assistant", avatar=":material/shield:"):
+        state, trace, input_error = run_with_status(
+            stream_report("", chat.id, follow_up=question), chat.id, "Answering the follow-up"
+        )
+    turn = FollowUpTurn(question=question, trace=trace)
+    if input_error or state is None:
+        turn.status, turn.error = "error", input_error or "The run did not return a state."
+    else:
+        answer = state.followup_answer
+        turn.status = state.status.value
+        turn.error = state.error
+        if answer is not None:
+            turn.answer, turn.cited_technique_ids = answer.answer, list(answer.cited_technique_ids)
+    store.add_followup(chat.id, turn)
+    st.rerun()
+
+
+# rendering ---------------------------------------------------------------------
+
+
+def render_report_bubble(chat: Chat) -> None:
+    with st.chat_message("user"):
+        preview, cut = ui.preview_lines(chat.report_text)
+        source = f'<div class="label" style="margin-top:0">Sample: {ui.esc(chat.source)}</div>' if chat.source else ""
+        st.html(f'{source}<div class="report-preview">{ui.esc(preview)}</div>')
+        if cut:
+            with st.expander(f"Show full report ({len(chat.report_text):,} characters)"):
+                st.html(f'<div class="report-full">{ui.esc(chat.report_text)}</div>')
+
+
+def render_under_the_hood(trace: Trace | None, chat: Chat) -> None:
+    if trace is None:
+        return
+    live = get_store().is_live(chat)
+    with st.expander("Under the hood", icon=":material/account_tree:"):
+        pipeline, messages, state_tab, graph_tab = st.tabs(["Pipeline", "Messages", "State", "Graph"])
+        with pipeline:
+            st.html(ui.timeline_html(trace.events))
+            st.caption(f"Run time {trace.duration_s:.1f} s. Thread id: {chat.id}")
+        with messages:
+            msgs = messages_from_dict(trace.messages)
+            st.caption(f"{len(msgs)} messages added to the shared audit log (state.messages) by this run.")
+            st.html(ui.messages_html(msgs))
+        with state_tab:
+            if live:
+                values = GRAPH.get_state(thread_config(chat.id)).values
+                st.caption("graph.get_state(config).values for this thread (latest checkpoint in the MemorySaver).")
+                st.json(AgentState.model_validate(values).model_dump(mode="json"), expanded=1)
+            else:
+                st.info("State is only available for chats from this session: the MemorySaver checkpoint lives in memory.")
+        with graph_tab:
+            visited = {e[1] for e in trace.events if e[0] == "node"}
+            graph = GRAPH.get_graph()
+            st.graphviz_chart(ui.graph_dot(graph, visited))
+            st.caption("Dashed edges are conditional (route_entry, route_after_extractor, route_after_validator). Highlighted nodes ran in this turn.")
+
+
+def render_result(chat: Chat) -> None:
+    with st.chat_message("assistant", avatar=":material/shield:"):
+        data = chat.model_dump(mode="json")
+        st.html(ui.result_html(data, chat.trace.duration_s if chat.trace else None))
+        report = chat.final_report
+        if report:
+            quotes = [e.get("evidence_quote", "") for e in report.get("entries") or []]
+            with st.expander("Original report with evidence highlighted", icon=":material/format_quote:"):
+                st.html(ui.highlight_html(chat.report_text, quotes))
+            md_col, json_col, _ = st.columns([1, 1, 2])
+            stem = "".join(c if c.isalnum() else "_" for c in chat.title.lower()).strip("_") or "report"
+            md_col.download_button(
+                "Markdown", ui.report_markdown(chat.title, data), file_name=f"{stem}.md", mime="text/markdown",
+                icon=":material/download:", key=f"md-{chat.id}", on_click="ignore", width="stretch",
+            )
+            json_col.download_button(
+                "JSON", json.dumps(report, indent=2, ensure_ascii=False), file_name=f"{stem}.json",
+                mime="application/json", icon=":material/data_object:", key=f"json-{chat.id}",
+                on_click="ignore", width="stretch",
+            )
+        render_under_the_hood(chat.trace, chat)
+
+
+def render_followup(chat: Chat, i: int, turn: FollowUpTurn) -> None:
+    with st.chat_message("user"):
+        st.markdown(turn.question)
+    with st.chat_message("assistant", avatar=":material/shield:"):
+        kind = ui.outcome(turn.status, turn.error)
+        if turn.answer:
+            st.markdown(turn.answer)
+            if turn.cited_technique_ids:
+                st.html("".join(ui.id_chip(t) for t in turn.cited_technique_ids))
+        elif kind == "refused":
+            st.html(ui.banner_html("refusal", "Request refused", ui.REFUSAL_MESSAGE))
+        else:
+            st.html(ui.banner_html("error", "No answer", turn.error or "The follow-up did not finish."))
+        render_under_the_hood(turn.trace, chat)
+
+
+def render_chat(chat: Chat) -> None:
+    render_report_bubble(chat)
+    render_result(chat)
+    for i, turn in enumerate(chat.followups):
+        render_followup(chat, i, turn)
+
+
+def render_welcome() -> None:
+    st.html(
+        f'<div style="margin-top:8vh"><div class="brand" style="font-size:2rem">ATT&amp;CK <span>Mapper</span></div>'
+        f'<div class="tagline" style="font-size:1rem;max-width:640px">{ui.esc(TAGLINE)}</div></div>'
+        '<div class="card"><b>How it works</b><ol style="margin:.4rem 0 0 1.1rem;padding:0">'
+        "<li><b>Extractor</b> lists the attacker behaviors and IOCs in the report.</li>"
+        "<li><b>Mapper</b> picks an ATT&amp;CK technique for each behavior from vector retrieval.</li>"
+        "<li><b>Validator</b> checks every ID and evidence quote; rejections loop back to the Mapper.</li>"
+        "<li><b>Advisor</b> writes the report with retrieved mitigations and detection hints.</li></ol>"
+        '<div class="statusline">Paste a threat report below or pick a sample in the sidebar. '
+        "Defensive use only.</div></div>"
+    )
+
+
+def render_sidebar(store: ChatStore, active: str | None) -> None:
+    with st.sidebar:
+        st.html(f'<div class="brand">ATT&amp;CK <span>Mapper</span></div><div class="tagline">{ui.esc(TAGLINE)}</div>')
+        if st.button("New analysis", icon=":material/add:", width="stretch", type="secondary", key="new"):
+            st.session_state["active"] = None
+            st.rerun()
+
+        st.html('<div class="side-h">Try a sample</div>')
+        samples = load_samples()
+        pick = st.selectbox(
+            "Sample", range(len(samples)), label_visibility="collapsed",
+            format_func=lambda i: f"{samples[i].name.replace('_', ' ')}  ({samples[i].path.parent.name})",
+        )
+        if st.button("Analyze sample", icon=":material/play_arrow:", width="stretch", key="run-sample"):
+            st.session_state["pending"] = (samples[pick].text, samples[pick].name)
+            st.rerun()
+
+        chats = store.list()
+        st.html(f'<div class="side-h">Chats ({len(chats)})</div>')
+        for chat in chats:
+            title_col, del_col = st.columns([6, 1], vertical_alignment="center")
+            if title_col.button(
+                chat.title, key=f"open-{chat.id}", width="stretch",
+                type="primary" if chat.id == active else "secondary", help=chat.title,
+            ):
+                st.session_state["active"] = chat.id
+                st.rerun()
+            if del_col.button("", icon=":material/delete:", key=f"del-{chat.id}", type="tertiary", help="Delete chat"):
+                store.delete(chat.id)
+                try:
+                    GRAPH.checkpointer.delete_thread(chat.id)
+                except Exception:
+                    pass
+                if st.session_state.get("active") == chat.id:
+                    st.session_state["active"] = None
+                st.rerun()
+            kind = ui.outcome(chat.status, chat.error)
+            readonly = "" if store.is_live(chat) else ui.badge("readonly", "read-only")
+            st.html(f'<div class="chat-meta">{ui.esc(ui.rel_time(chat.created_at))} {ui.badge(kind)} {readonly}</div>')
+
+        with st.expander("Advanced", icon=":material/tune:"):
+            st.toggle(
+                "Force bad mapping (demo)", key="force_bad",
+                help="The Mapper's first answer gets the fake ID T9999, so the Validator rejects it and the graph loops back.",
+            )
+            st.caption(f"Model: {config.LLM_MODEL or 'not set'} on Groq. LLM cache: {'on' if config.LLM_CACHE else 'off'}.")
+
+
+# page --------------------------------------------------------------------------
+
+
+def main() -> None:
+    inject_css()
+    store = get_store()
+    st.session_state.setdefault("active", None)
+    active_chat = store.get(st.session_state["active"])
+    if active_chat is None:
+        st.session_state["active"] = None
+    render_sidebar(store, st.session_state["active"])
+
+    flash = st.session_state.pop("flash", None)
+    pending = st.session_state.pop("pending", None)
+    can_follow_up = bool(active_chat and active_chat.final_report and store.is_live(active_chat))
+    read_only = bool(active_chat and active_chat.final_report and not store.is_live(active_chat))
+
+    if read_only:
+        placeholder = "Read-only chat from an earlier session. Click New analysis to start again."
+    elif can_follow_up:
+        placeholder = "Ask a follow-up question about this report..."
+    else:
+        placeholder = "Paste a threat report to analyze..."
+    prompt = st.chat_input(placeholder, disabled=read_only, key="chat-input")
+
+    if prompt and can_follow_up:
+        ask_followup(active_chat, prompt)
+        return
+    if prompt:
+        pending = (prompt, None)
+    if pending:
+        st.session_state["active"] = None
+        start_analysis(*pending)
+        return
+
+    if active_chat is None:
+        render_welcome()
+    else:
+        render_chat(active_chat)
+        if read_only:
+            st.html(ui.banner_html(
+                "info", "Follow-up questions are off for this chat",
+                "It was created in an earlier session. The graph checkpoint (MemorySaver) lives in memory "
+                "only, so this chat is shown read-only. Start a new analysis to ask questions.",
+            ))
+    if flash:
+        st.html(ui.banner_html("error", "Cannot analyze this input", flash[1]))
+
+
+try:
+    main()
+except Exception as exc:  # never show a traceback; st.rerun's control-flow exceptions are not Exception
+    st.html(ui.banner_html("error", "Something went wrong", error_line(exc)))

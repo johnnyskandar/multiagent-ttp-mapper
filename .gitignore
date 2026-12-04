@@ -257,3 +257,6 @@ data/attack/
 
 # Personal Claude Code settings (shared settings live in .claude/settings.json)
 .claude/settings.local.json
+
+# Streamlit app chat list (app/store.py)
+app_data/
