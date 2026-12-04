@@ -190,10 +190,11 @@ def mapper_node(state: AgentState, config: RunnableConfig) -> dict:
     block = _behaviors_block(targets, rejections)
     llm = get_llm()
     system = _system_prompt()
-    messages: list[BaseMessage] = run_tool_agent(
-        llm, [log.make_tool()], system, _tool_prompt(block, retry), max_steps=4, agent_name=AGENT
-    )
+    messages: list[BaseMessage] = []
     try:
+        messages = run_tool_agent(
+            llm, [log.make_tool()], system, _tool_prompt(block, retry), max_steps=4, agent_name=AGENT
+        )
         batch = structured_call(
             llm,
             MappingBatch,
@@ -203,6 +204,7 @@ def mapper_node(state: AgentState, config: RunnableConfig) -> dict:
             log=messages,
         )
     except StructuredOutputError as exc:
+        messages = getattr(exc, "messages", messages)  # ToolLoopError carries the partial loop
         return {
             "proposals": [],
             "messages": messages + [AIMessage(content=f"Mapping failed: {exc}", name=AGENT)],

@@ -208,10 +208,11 @@ def advisor_node(state: AgentState) -> dict:
     block = _mappings_block(mappings, facts, state)
     llm = get_llm()
     system = _system_prompt()
-    messages: list[BaseMessage] = run_tool_agent(
-        llm, [log.make_tool()], system, _tool_prompt(block), max_steps=3, agent_name=AGENT
-    )
+    messages: list[BaseMessage] = []
     try:
+        messages = run_tool_agent(
+            llm, [log.make_tool()], system, _tool_prompt(block), max_steps=3, agent_name=AGENT
+        )
         report = structured_call(
             llm,
             FinalReport,
@@ -221,6 +222,7 @@ def advisor_node(state: AgentState) -> dict:
             log=messages,
         )
     except StructuredOutputError as exc:
+        messages = getattr(exc, "messages", messages)  # ToolLoopError carries the partial loop
         return {
             "final_report": None,
             "status": Status.ERROR,

@@ -20,7 +20,7 @@ from pydantic import BaseModel
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
 from attack_mapper import config
-from attack_mapper.llm import is_transient_error
+from attack_mapper.llm import is_provider_error, is_transient_error
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +30,24 @@ BACKOFF_ATTEMPTS = config.LLM_BACKOFF_ATTEMPTS
 
 class StructuredOutputError(RuntimeError):
     """Structured output failed validation twice. Nodes turn this into state.error (11.3)."""
+
+
+class ToolLoopError(StructuredOutputError):
+    """A non-transient provider error during run_tool_agent (for example Groq 400 tool_use_failed).
+
+    A subclass of StructuredOutputError so the nodes' existing handler turns it into state.error.
+    `messages` holds what the loop produced before the failure, for the audit log.
+    """
+
+    def __init__(self, message: str, messages: list[BaseMessage]):
+        super().__init__(message)
+        self.messages = messages
+
+
+def one_line(text: object, limit: int = 300) -> str:
+    """Collapse whitespace to one line and cut it to `limit` characters."""
+    line = " ".join(str(text).split())
+    return line if len(line) <= limit else line[: limit - 3] + "..."
 
 
 class RateLimitWaitTooLong(RuntimeError):
@@ -164,6 +182,10 @@ def run_tool_agent(
     One step is one LLM call. The loop ends when the model answers without tool calls.
     If the model still requests tools at max_steps, those calls are executed (so every
     tool call has its result) and the loop stops with a warning.
+
+    A non-transient provider error (for example Groq 400 tool_use_failed) raises ToolLoopError,
+    which nodes turn into state.error. Transient errors that outlast the backoff, and
+    RateLimitWaitTooLong, are raised as they are for run.run_report to report.
     """
     tools_by_name = {t.name: t for t in tools}
     bound = llm.bind_tools(list(tools))
@@ -172,7 +194,14 @@ def run_tool_agent(
         HumanMessage(content=user_prompt, name=agent_name),
     ]
     for step in range(1, max_steps + 1):
-        ai = _invoke(bound, messages)
+        try:
+            ai = _invoke(bound, messages)
+        except Exception as exc:
+            if is_transient_error(exc) or not is_provider_error(exc):
+                raise
+            error = f"tool loop step {step} failed: {type(exc).__name__}: {one_line(exc)}"
+            logger.warning("%s: %s", agent_name or "agent", error)
+            raise ToolLoopError(error, messages) from exc
         if agent_name:
             ai.name = agent_name
         messages.append(ai)

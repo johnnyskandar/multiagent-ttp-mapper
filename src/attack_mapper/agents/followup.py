@@ -180,13 +180,14 @@ def followup_node(state: AgentState) -> dict:
     ids = IdLog(report)
     llm = get_llm()
     system = _system_prompt()
-    messages: list[BaseMessage] = run_tool_agent(
-        llm, ids.make_tools(), system,
-        "Answer the question below from the report and the earlier questions. Search only for "
-        f"ATT&CK facts the report does not contain.\n\n{context}",
-        max_steps=3, agent_name=AGENT,
-    )
+    messages: list[BaseMessage] = []
     try:
+        messages = run_tool_agent(
+            llm, ids.make_tools(), system,
+            "Answer the question below from the report and the earlier questions. Search only for "
+            f"ATT&CK facts the report does not contain.\n\n{context}",
+            max_steps=3, agent_name=AGENT,
+        )
         raw = structured_call(
             llm, FollowupAnswer, system,
             "Return a FollowupAnswer: a short answer and the technique IDs it relies on. Use only IDs "
@@ -194,6 +195,7 @@ def followup_node(state: AgentState) -> dict:
             agent_name=AGENT, log=messages,
         )
     except StructuredOutputError as exc:
+        messages = getattr(exc, "messages", messages)  # ToolLoopError carries the partial loop
         return {
             "followup_answer": None,
             "follow_up_question": None,

@@ -8,6 +8,7 @@ from langchain_core.messages import AIMessage, BaseMessage
 from attack_mapper import config
 from attack_mapper.agents.common import (
     StructuredOutputError,
+    ToolLoopError,
     build_transcript,
     run_tool_agent,
     structured_call,
@@ -115,13 +116,14 @@ def validator_node(state: AgentState) -> dict:
     system = (config.PROMPTS_DIR / "validator.md").read_text(encoding="utf-8")
     candidate_block = "<candidates>\n" + json.dumps(candidates, ensure_ascii=False) + "\n</candidates>"
     llm = get_llm()
-    messages = run_tool_agent(
-        llm, [validate_technique_id_tool, quote_checker], system,
-        "Check each candidate with both tools, then assess semantic fit.\n\n" + candidate_block,
-        max_steps=TOOL_STEPS, agent_name=AGENT,
-    )
-    transcript = build_transcript(messages, max_result_chars=800)[:MAX_TRANSCRIPT_CHARS]
+    messages: list[BaseMessage] = []
     try:
+        messages = run_tool_agent(
+            llm, [validate_technique_id_tool, quote_checker], system,
+            "Check each candidate with both tools, then assess semantic fit.\n\n" + candidate_block,
+            max_steps=TOOL_STEPS, agent_name=AGENT,
+        )
+        transcript = build_transcript(messages, max_result_chars=800)[:MAX_TRANSCRIPT_CHARS]
         verdicts = structured_call(
             llm, ValidationReport, system,
             "Return a semantic verdict for every candidate below. Use its exact behavior_index "
@@ -129,6 +131,8 @@ def validator_node(state: AgentState) -> dict:
             f"{candidate_block}\n\n<tool_results>\n{transcript}\n</tool_results>",
             agent_name=AGENT, log=messages,
         )
+    except ToolLoopError as exc:
+        return _finish(state, [], rejections, exc.messages, error=str(exc))
     except StructuredOutputError:
         return _finish(state, [], rejections, messages, error="Structured ValidationReport failed twice.")
 

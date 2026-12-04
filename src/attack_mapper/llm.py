@@ -83,6 +83,19 @@ def is_transient_error(exc: BaseException) -> bool:
     return getattr(exc, "status_code", None) in TRANSIENT_STATUS_CODES
 
 
+def is_provider_error(exc: BaseException) -> bool:
+    """True for errors raised by the provider API (any groq.APIError, for example a 400
+    tool_use_failed), or by anything carrying an integer HTTP status_code."""
+    try:
+        import groq
+
+        if isinstance(exc, groq.APIError):
+            return True
+    except ImportError:  # provider package missing, fall back to the status code
+        pass
+    return isinstance(getattr(exc, "status_code", None), int)
+
+
 # None = not configured yet, "on" = SQLite cache active, "off" = disabled on purpose
 _cache_state: str | None = None
 

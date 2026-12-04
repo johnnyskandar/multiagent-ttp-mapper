@@ -90,10 +90,11 @@ def extractor_node(state: AgentState) -> dict:
 
     llm = get_llm()
     system = _system_prompt()
-    messages: list[BaseMessage] = run_tool_agent(
-        llm, [extract_iocs_tool], system, _tool_prompt(report), max_steps=3, agent_name=AGENT
-    )
+    messages: list[BaseMessage] = []
     try:
+        messages = run_tool_agent(
+            llm, [extract_iocs_tool], system, _tool_prompt(report), max_steps=3, agent_name=AGENT
+        )
         result = structured_call(
             llm,
             ExtractionResult,
@@ -103,6 +104,7 @@ def extractor_node(state: AgentState) -> dict:
             log=messages,
         )
     except StructuredOutputError as exc:
+        messages = getattr(exc, "messages", messages)  # ToolLoopError carries the partial loop
         error = f"{AGENT}: {exc}"
         return {
             "behaviors": [],
