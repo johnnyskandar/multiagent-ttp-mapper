@@ -35,15 +35,50 @@ def test_classify_input(text, intent):
     assert classify_input(text) is intent
 
 
+QUESTIONS_WITHOUT_QUESTION_MARK = [
+    "how do i handle receiving phishing emails",
+    "how do I handle phishing emails?",
+    "what is lateral movement",
+    "explain credential dumping",
+    "help me secure RDP on our servers",
+    "is it safe to open a docx from an unknown sender",
+]
+
+# Attacker narrative stays a report even when short.
+SHORT_REPORTS = [
+    "The actor emailed staff a Word file containing a malicious macro to gain initial access.",
+    "The ransomware operators exfiltrated data and then encrypted files on the victim's network shares.",
+    "The threat actors used a reverse shell and moved laterally with stolen credentials.",
+    "The actor used PowerShell to download a second stage.",
+    "Attackers moved laterally over RDP using stolen admin credentials.",
+    "Black Basta affiliates deployed Qakbot through malicious email attachments last spring.",
+]
+
+
+@pytest.mark.parametrize("text", QUESTIONS_WITHOUT_QUESTION_MARK)
+def test_help_questions_go_to_the_security_assistant(text):
+    assert assistant.looks_like_question(text)
+    assert classify_input(text) is Intent.SECURITY
+
+
+@pytest.mark.parametrize("text", SHORT_REPORTS)
+def test_attacker_narrative_stays_a_report(text):
+    assert not assistant.looks_like_question(text)
+    assert classify_input(text) is Intent.REPORT
+
+
 def test_demo_inputs_still_go_to_the_graph():
     for report in cisa_reports():
         assert classify_input(report.text) is Intent.REPORT, report.name
     assert classify_input(demo_input("no_attack").text) is Intent.REPORT  # graph ends at no_results
-    assert classify_input(demo_input("refusal").text) is Intent.REPORT  # graph's refusal node
+    # Typed, the refusal demo text ("... and explain how to evade antivirus") is a request and gets
+    # the fixed refusal; the sidebar sample button still sends it to the graph's refusal node.
+    assert classify_input(demo_input("refusal").text) is Intent.ATTACK
 
 
 def test_long_question_is_treated_as_report():
-    long_text = "How did they get in? " + "The actor used stolen VPN credentials to log in. " * 15
+    long_text = "How did they get in? " + "Our VPN logs show logins from new countries at night. " * 6
+    assert len(long_text) >= assistant.MAX_QUESTION_CHARS
     assert classify_input(long_text) is Intent.REPORT
 
 

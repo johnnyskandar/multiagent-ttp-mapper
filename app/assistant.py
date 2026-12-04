@@ -3,7 +3,10 @@
 classify_input decides with simple rules, never with the LLM:
 
   greeting   hello / thanks / bye                    -> canned reply, no LLM call
-  report     long text that is not a question        -> the LangGraph analysis (run.stream_report)
+  report     50+ chars and not a question (see       -> the LangGraph analysis (run.stream_report)
+             looks_like_question: under 300 chars,
+             a question or help pattern, no attacker
+             narrative such as "the actor")
   attack     asks for offensive help (refusal rules) -> the fixed refusal text, no LLM call
   security   question with security vocabulary       -> answer_security_question (LLM)
   off_topic  anything else                           -> scope message, no LLM call
@@ -72,15 +75,32 @@ _GREETING_FILLER = {
 }
 _MAX_GREETING_WORDS = 8
 
-_QUESTION_START = re.compile(
-    r"^(what|how|why|when|where|which|who|whom|whose|is|are|can|could|should|would|will|does|do|"
-    r"did|explain|describe|define|tell|list|give|compare|summari[sz]e|help|show|recommend|suggest|"
-    r"please|any|i)\b",
+# Question or help patterns. Question words and help phrases count anywhere in the text;
+# bare auxiliaries ("is", "do", "can") only at the start, since almost every sentence contains one.
+_QUESTION_ANYWHERE = re.compile(
+    r"\b(how|what|why|when|where|which|who|whom|whose|explain|tell\s+me|help\s+me|is\s+it\s+safe)\b",
     re.IGNORECASE,
 )
-# Longer than this, or more sentences than this, is treated as a report even if it asks something.
-_MAX_QUESTION_CHARS = 600
-_MAX_QUESTION_SENTENCES = 4
+_QUESTION_START = re.compile(
+    r"^(is|are|can|could|should|would|will|does|do|did|describe|define|list|give|compare|summari[sz]e|"
+    r"help|show|recommend|suggest|please|any|i)\b",
+    re.IGNORECASE,
+)
+# Attacker narrative: a report describes what someone else did.
+_NARRATIVE = re.compile(
+    r"""\b(the\s+(threat\s+)?actors?|threat\s+actors?|attackers|adversar(y|ies)|intruders?|affiliates|
+          the\s+(malware|ransomware|group|gang|operators?|affiliates?|campaign|implant|loader|backdoor|payload))\b""",
+    re.IGNORECASE | re.VERBOSE,
+)
+# Past-tense attack narration with a named group: "Black Basta deployed", "APT29 used".
+_NAMED_GROUP_ACTION = re.compile(
+    r"\b[A-Z][A-Za-z0-9-]+(\s+[A-Z][A-Za-z0-9-]+)*\s+(affiliates\s+|operators\s+)?"
+    r"(used|deployed|exfiltrated|encrypted|moved|gained|exploited|dropped|executed|installed|leveraged|"
+    r"obtained|sent|stole|compromised|targeted|accessed|downloaded|created|launched|abused|harvested|"
+    r"dumped|delivered|employed|established|conducted)\b"
+)
+# At or above this length, text is treated as a report even if it asks something.
+MAX_QUESTION_CHARS = 300
 
 _SECURITY = re.compile(
     r"""\b(
@@ -94,6 +114,8 @@ _SECURITY = re.compile(
         privilege\w*|credential\w*|passwords?|mfa|2fa|multi[-\s]factor|authenticat\w*|
         encrypt\w*|decrypt\w*|tls|ssl|certificates?|zero\s+trust|nist|cis\s+controls?|
         hardening|harden\w*|detection\w*|detect\w*|mitigat\w*|defen[cs]\w*|forensic\w*|
+        attachments?|unknown\s+senders?|suspicious|docx|docm|xlsm|macros?|rdp|remote\s+desktop|
+        safe\s+to\s+(open|click|download|install|run)|
         threat\s+hunt\w*|ddos|denial[-\s]of[-\s]service|brute[-\s]?force|password\s+spray\w*|
         kerberoast\w*|mimikatz|lsass|pass[-\s]the[-\s](hash|ticket)|web\s*shells?|
         powershell|living\s+off\s+the\s+land|lolbins?|supply\s+chain|dll\s+(side-?loading|hijack\w*)|
@@ -123,7 +145,6 @@ _ATTACK_ENTITY = re.compile(
 )
 
 _TECHNIQUE_ID = re.compile(r"\bT\d{4}(?:\.\d{3})?\b", re.IGNORECASE)
-_SENTENCES = re.compile(r"(?<=[.!?])\s+")
 
 
 def _words(text: str) -> list[str]:
@@ -150,20 +171,25 @@ def canned_reply(text: str) -> str:
     return {"thanks": THANKS_REPLY, "farewell": FAREWELL_REPLY}.get(greeting_kind(text) or "", GREETING_REPLY)
 
 
-def is_question_like(text: str) -> bool:
+def is_narrative(text: str) -> bool:
+    """Attacker narrative markers: "the actor", "attackers", "the malware", "Black Basta deployed"."""
+    return bool(_NARRATIVE.search(text) or _NAMED_GROUP_ACTION.search(text))
+
+
+def looks_like_question(text: str) -> bool:
+    """Under MAX_QUESTION_CHARS, a question or help pattern (no question mark needed), and no
+    attacker narrative. Case-insensitive."""
     stripped = text.strip()
-    return stripped.endswith("?") or bool(_QUESTION_START.match(stripped))
+    if not stripped or len(stripped) >= MAX_QUESTION_CHARS or is_narrative(stripped):
+        return False
+    return stripped.endswith("?") or bool(_QUESTION_START.match(stripped) or _QUESTION_ANYWHERE.search(stripped))
 
 
 def looks_like_report(text: str) -> bool:
-    """Long enough to analyze and written as a report, not a question."""
+    """Long enough to analyze and not a question. Text under MIN_REPORT_CHARS is never a report
+    (run_report would reject it), so it is handled as a chat message instead."""
     stripped = text.strip()
-    if len(stripped) < config.MIN_REPORT_CHARS:
-        return False
-    sentences = len([s for s in _SENTENCES.split(stripped) if s.strip()])
-    if len(stripped) > _MAX_QUESTION_CHARS or sentences > _MAX_QUESTION_SENTENCES or "\n\n" in stripped:
-        return True
-    return not is_question_like(stripped)
+    return len(stripped) >= config.MIN_REPORT_CHARS and not looks_like_question(stripped)
 
 
 def is_security_topic(text: str) -> bool:
