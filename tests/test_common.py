@@ -228,6 +228,59 @@ def test_structured_call_raises_after_two_failures():
     assert len(llm.structured.inputs) == 2
 
 
+TOOL_CALL_400 = "Error code: 400 - {'error': {'message': 'Tool choice is none, but model called a tool', 'code': 'tool_use_failed'}}"
+
+
+def test_structured_call_retries_tool_call_rejection_with_no_tools_prompt():
+    good = {"raw": AIMessage(content="{}"), "parsed": _batch(), "parsing_error": None}
+    llm = StubLLM(structured_outputs=[BadRequest(TOOL_CALL_400), good])
+    assert isinstance(structured_call(llm, MappingBatch, "sys", "task"), MappingBatch)
+    retry = llm.structured.inputs[1][1].content
+    assert retry.startswith("task\n\nNo tools are available in this step.")
+    assert "Do not call any tool" in retry
+    assert "Reply only with the JSON object for the MappingBatch schema." in retry
+    assert "failed validation" not in retry
+
+
+def test_structured_call_stops_after_three_tool_call_rejections():
+    llm = StubLLM(structured_outputs=[BadRequest(TOOL_CALL_400) for _ in range(4)])
+    with pytest.raises(StructuredOutputError, match="failed after 3 attempts"):
+        structured_call(llm, MappingBatch, "sys", "task")
+    assert len(llm.structured.inputs) == 3
+    assert all("Do not call any tool" in call[1].content for call in llm.structured.inputs[1:])
+
+
+def test_structured_call_other_failure_after_tool_call_still_stops_at_two():
+    bad = {"raw": AIMessage(content="oops"), "parsed": None, "parsing_error": _parse_error()}
+    llm = StubLLM(structured_outputs=[BadRequest(TOOL_CALL_400), bad, BadRequest(TOOL_CALL_400)])
+    with pytest.raises(StructuredOutputError, match="failed validation twice"):
+        structured_call(llm, MappingBatch, "sys", "task")
+    assert len(llm.structured.inputs) == 2
+
+
+def test_structured_call_tool_call_on_second_attempt_allows_a_third():
+    bad = {"raw": AIMessage(content="oops"), "parsed": None, "parsing_error": _parse_error()}
+    good = {"raw": AIMessage(content="{}"), "parsed": _batch(), "parsing_error": None}
+    llm = StubLLM(structured_outputs=[bad, BadRequest(TOOL_CALL_400), good])
+    assert isinstance(structured_call(llm, MappingBatch, "sys", "task"), MappingBatch)
+    assert len(llm.structured.inputs) == 3
+    assert "Do not call any tool" in llm.structured.inputs[2][1].content
+
+
+@pytest.mark.parametrize(
+    ("exc", "expected"),
+    [
+        (BadRequest("Tool choice is none, but model called a tool"), True),
+        (BadRequest("{'code': 'tool_use_failed'}"), True),
+        (BadRequest("json_validate_failed"), False),
+        (ValueError("model called a tool"), False),
+        (Transient("called a tool"), False),
+    ],
+)
+def test_is_tool_call_rejection(exc, expected):
+    assert common._is_tool_call_rejection(exc) is expected
+
+
 def test_structured_call_does_not_retry_transient_errors_itself(monkeypatch):
     monkeypatch.setattr(common, "_invoke", common._invoke.retry_with(wait=wait_none()))
     attempts = config.LLM_BACKOFF_ATTEMPTS

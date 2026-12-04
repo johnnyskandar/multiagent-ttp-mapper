@@ -246,6 +246,17 @@ def _structured_kwargs(method: str) -> dict:
     return kwargs
 
 
+TOOL_CALL_MARKERS = ("called a tool", "tool_use_failed")
+
+
+def _is_tool_call_rejection(exc: BaseException) -> bool:
+    """True for the provider's 400 when the model called a tool in the structured step,
+    such as Groq's "Tool choice is none, but model called a tool" (tool_use_failed)."""
+    is_bad_request = getattr(exc, "status_code", None) == 400 or type(exc).__name__ == "BadRequestError"
+    text = str(exc)
+    return is_bad_request and any(marker in text for marker in TOOL_CALL_MARKERS)
+
+
 def structured_call(
     llm: Any,
     schema: type[BaseModel],
@@ -260,6 +271,9 @@ def structured_call(
     A parsing error, an empty result, or a non-transient API error (for example a
     rejected JSON schema response) counts as a failed attempt. The retry repeats the
     prompt with the error appended. A second failure raises StructuredOutputError.
+    Exception: when the provider rejects the step because the model called a tool, the
+    retry says that no tools are available, and one extra attempt (3 in all) is allowed
+    while that keeps happening.
     If `log` is given, the System, Human and raw AI messages are appended to it so the
     structured step also shows in the audit log.
     """
@@ -268,8 +282,17 @@ def structured_call(
     system = SystemMessage(content=system_prompt, name=agent_name)
     prompt = user_prompt
     error = ""
-    for attempt in (1, 2):
-        if attempt == 2:
+    tool_call_rejected = False
+    attempt = 0
+    while attempt < 2 or (attempt == 2 and tool_call_rejected):
+        attempt += 1
+        if attempt > 1 and tool_call_rejected:
+            prompt = (
+                f"{user_prompt}\n\nNo tools are available in this step. All tool results are already in "
+                f"the transcript above. Do not call any tool. Reply only with the JSON object for the "
+                f"{schema.__name__} schema."
+            )
+        elif attempt > 1:
             prompt = (
                 f"{user_prompt}\n\nYour previous output failed validation: {error}\n"
                 f"Return only output that matches the {schema.__name__} schema."
@@ -283,8 +306,10 @@ def structured_call(
             if is_transient_error(exc):
                 raise  # backoff already gave up, not a validation problem
             error = f"{type(exc).__name__}: {exc}"
+            tool_call_rejected = _is_tool_call_rejection(exc)
             logger.warning("%s: structured output attempt %d failed: %s", agent_name or "agent", attempt, error)
             continue
+        tool_call_rejected = False
         raw, parsed, parsing_error = out.get("raw"), out.get("parsed"), out.get("parsing_error")
         if log is not None and isinstance(raw, AIMessage):
             if agent_name:
@@ -294,4 +319,8 @@ def structured_call(
             return parsed
         error = f"{type(parsing_error).__name__}: {parsing_error}" if parsing_error else "no parsed output"
         logger.warning("%s: structured output attempt %d failed: %s", agent_name or "agent", attempt, error)
+    if attempt == 3:
+        raise StructuredOutputError(
+            f"{schema.__name__} output failed after 3 attempts (the model kept calling a tool). Last error: {error}"
+        )
     raise StructuredOutputError(f"{schema.__name__} output failed validation twice. Last error: {error}")
