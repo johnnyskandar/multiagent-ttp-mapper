@@ -185,13 +185,18 @@ What the measurements show so far (section 10). On the five CISA excerpts, B3 ou
 
 ### 2. System architecture
 
-The system is a LangGraph `StateGraph` over one shared Pydantic state (`AgentState`) with seven nodes. Five are LLM agents with separate roles: the Extractor finds attacker behaviors and indicators of compromise, the Mapper maps each behavior to an ATT&CK technique with retrieval, the Validator checks each mapping, the Advisor writes the final report with mitigations and detection hints, and the Follow-up agent answers later questions about that report. Two nodes are deterministic: `refusal` ends requests for offensive help, and `no_results` ends a run with no behaviors or with an earlier error.
+The system is a LangGraph `StateGraph` over one shared Pydantic state (`AgentState`) with eight nodes. Six are LLM agents with separate roles: the Extractor finds attacker behaviors and indicators of compromise, the Mapper maps each behavior to an ATT&CK technique with retrieval, the Validator checks each mapping, the Advisor writes the final report with mitigations and detection hints, the Follow-up agent answers later questions about that report, and the Question agent answers a short input with no attacker behavior as a defensive security question. The `question` node is reached only in app mode (`mode="auto"`, see section 7); the CLI, demo and evaluation never take that branch. Two nodes are deterministic: `refusal` ends requests for offensive help, and `no_results` ends a run with no behaviors or with an earlier error.
 
 Agents never call each other. Each node reads the shared state and returns a partial update, and the router functions read the updated state to choose the next node. Every node also appends its messages to `state.messages`, which serves as the audit log. The graph is compiled with an in-memory `MemorySaver`, so a later call with the same `thread_id` continues from the saved state. `run.py` (`run_report`) is the single entry point used by the CLI, the tests and the evaluation.
 
 Graph as printed by `build_graph().get_graph().draw_mermaid()` (dotted arrows are conditional edges):
 
 ```mermaid
+---
+config:
+  flowchart:
+    curve: linear
+---
 graph TD;
 	__start__([<p>__start__</p>]):::first
 	refusal(refusal)
@@ -201,18 +206,21 @@ graph TD;
 	advisor(advisor)
 	followup(followup)
 	no_results(no_results)
+	question(question)
 	__end__([<p>__end__</p>]):::last
 	__start__ -.-> extractor;
 	__start__ -.-> followup;
 	__start__ -.-> refusal;
 	extractor -.-> mapper;
 	extractor -.-> no_results;
+	extractor -.-> question;
 	mapper --> validator;
 	validator -.-> advisor;
 	validator -.-> mapper;
 	advisor --> __end__;
 	followup --> __end__;
 	no_results --> __end__;
+	question --> __end__;
 	refusal --> __end__;
 	classDef default fill:#f2f0ff,line-height:1.2
 	classDef first fill-opacity:0
