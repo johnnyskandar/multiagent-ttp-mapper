@@ -52,7 +52,10 @@ def main(argv: list[str] | None = None, *, run=None, results_dir: Path | None = 
 
     reports = [r for r in cisa_reports() if args.names is None or r.name in args.names]
     if run is None:
-        from attack_mapper.run import run_report as run
+        from attack_mapper.run import run_report
+
+        def run(text, thread):  # raise, so STOP_ERRORS still stop the run
+            return run_report(text, thread, catch_errors=False)
     if valid_ids is None:
         from eval.run_eval import active_ids
 

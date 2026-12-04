@@ -71,6 +71,8 @@ EVAL_DIR: Path = PROJECT_ROOT / "eval"
 EVAL_DATA_DIR: Path = EVAL_DIR / "data"
 EVAL_RESULTS_DIR: Path = EVAL_DIR / "results"
 EVAL_RUNS_DIR: Path = EVAL_DIR / "runs"
+# Full tracebacks of failed runs (run.run_report); the user only sees one error line.
+ERROR_LOG_PATH: Path = Path(os.getenv("ERROR_LOG_PATH") or PROJECT_ROOT / "logs" / "errors.log")
 
 # Chroma collection names
 TECHNIQUES_COLLECTION: str = "attack_techniques"

@@ -77,7 +77,10 @@ def b2_predict(text: str, *, llm=None, tools=None) -> dict:
 def b3_predict(text: str, *, run=None, thread_prefix: str = "eval-b3") -> dict:
     """Full graph via run_report on a fresh thread; IDs from the final report entries."""
     if run is None:
-        from attack_mapper.run import run_report as run
+        from attack_mapper.run import run_report
+
+        def run(text, thread):  # raise, so STOP_ERRORS still stop the evaluation
+            return run_report(text, thread, catch_errors=False)
     try:
         state = run(text, f"{thread_prefix}-{uuid.uuid4().hex[:8]}")
     except STOP_ERRORS:

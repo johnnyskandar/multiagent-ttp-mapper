@@ -12,8 +12,9 @@ import sys
 import uuid
 from pathlib import Path
 
+from attack_mapper.agents.common import one_line
 from attack_mapper.run import InputError, run_report
-from attack_mapper.state import AgentState
+from attack_mapper.state import AgentState, Status
 from attack_mapper.utils.messages import print_messages
 
 
@@ -25,7 +26,21 @@ def _print_result(state: AgentState, label: str) -> None:
         print(state.final_report.model_dump_json(indent=2))
 
 
+def _print_failure(state: AgentState) -> None:
+    print(f"status={state.status.value}", file=sys.stderr)
+    print(f"error: {state.error or 'the run ended with an error'}", file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> int:
+    """Run the CLI. Exit codes: 0 success, 1 run ended with status=error, 2 bad input."""
+    try:
+        return _main(argv)
+    except Exception as exc:  # last resort: never show a traceback
+        _print_failure(AgentState(status=Status.ERROR, error=f"Unexpected error: {type(exc).__name__}: {one_line(exc)}"))
+        return 1
+
+
+def _main(argv: list[str] | None) -> int:
     parser = argparse.ArgumentParser(prog="attack_mapper.cli", description="Map a threat report to MITRE ATT&CK.")
     parser.add_argument("--report", type=Path, required=True, help="UTF-8 plain text threat report")
     parser.add_argument("--thread-id", default=None, help="checkpoint thread id (default: random)")
@@ -46,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"thread_id={thread_id}")
         state = run_report(text, thread_id, force_bad_mapping=args.force_bad_mapping, stream=args.stream)
         _print_result(state, "report")
-        if args.follow_up:
+        if args.follow_up and state.status is not Status.ERROR:
             state = run_report("", thread_id, follow_up=args.follow_up, stream=args.stream)
             _print_result(state, "follow-up")
     except InputError as exc:
@@ -56,6 +71,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.print_messages:
         print("\n=== message log")
         print_messages(state.messages)
+    if state.status is Status.ERROR:
+        _print_failure(state)
+        return 1
     return 0
 
 

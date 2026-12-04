@@ -34,6 +34,7 @@ Rule: replacing a node never needs an edit to `graph.py`. Edit only the node fil
 | `llm.py` | `get_llm` | `get_llm(temperature: float = 0.0, *, model=None, reasoning_effort=None, hide_reasoning=None) -> BaseChatModel`; keyword overrides are for the smoke test | REAL (Groq `openai/gpt-oss-20b`, low effort, hidden reasoning, `max_retries=0`) | P1 | `test_common_llm.py` (`-m llm`) |
 | `llm.py` | `enable_llm_cache`, `disable_llm_cache` | `() -> bool`, `() -> None`; SQLite cache at `llm_cache/langchain_cache.db` when `LLM_CACHE=1` | REAL | P1 | `test_common_llm.py` (`-m llm`) |
 | `llm.py` | `is_transient_error` | `(exc) -> bool`: groq rate limit, timeout, connection, 5xx, or `status_code` in 408/409/429/5xx | REAL | P1 | `test_common.py` |
+| `llm.py` | `is_provider_error` | `(exc) -> bool`: any `groq.APIError`, or an integer `status_code` | REAL | P1 | `test_error_paths.py` |
 | `llm.py` | `get_embeddings` | `get_embeddings() -> Embeddings` | REAL (bge-small, CPU, cached) | P1 | `test_retrievers.py` |
 | `llm.py` | `get_embedding_token_counter` | `() -> tuple[Callable[[str], int], int]` | REAL | P1 | `test_retrievers.py` (via index) |
 | `state.py` | models | AGENTS.md 8.1, frozen | REAL | P1 | `test_state.py` |
@@ -41,11 +42,12 @@ Rule: replacing a node never needs an edit to `graph.py`. Edit only the node fil
 | `graph.py` | `route_entry` | `(state) -> "refusal" \| "followup" \| "extractor"` | REAL | P1 | `test_routing.py` |
 | `graph.py` | `route_after_extractor` | `(state) -> "mapper" \| "no_results"` | REAL | P1 | `test_routing.py` |
 | `graph.py` | `route_after_validator` | `(state) -> "mapper" \| "advisor"` | REAL | P1 | `test_routing.py` |
-| `run.py` | `run_report` | `run_report(text: str, thread_id: str, force_bad_mapping: bool = False, follow_up: str \| None = None, stream: bool = False) -> AgentState` | REAL | P1 | `test_run.py` |
+| `run.py` | `run_report` | `run_report(text: str, thread_id: str, force_bad_mapping: bool = False, follow_up: str \| None = None, stream: bool = False, catch_errors: bool = True) -> AgentState`; any exception during graph execution is logged in full to `ERROR_LOG_PATH` (default `logs/errors.log`) and returned as the last checkpointed state with `status=ERROR` and a one-line `error`; `InputError` is still raised; eval runners pass `catch_errors=False` so rate limits and budgets stop the run | REAL | P1 | `test_run.py`, `test_error_paths.py` |
+| `run.py` | `error_line` | `(exc) -> str`: rate limit, config, Groq API or unexpected error as one line | REAL | P1 | `test_error_paths.py` |
 | `run.py` | `prepare_report_text` | `(text: str) -> str`, raises `InputError` | REAL | P1 | `test_run.py` |
-| `cli.py` | `main` | `--report FILE --thread-id --follow-up --force-bad-mapping --stream --print-messages` | REAL | P1 | `test_run.py` (same code path) |
+| `cli.py` | `main` | `--report FILE --thread-id --follow-up --force-bad-mapping --stream --print-messages`; exit 0 success, 1 when the run ends with `status=ERROR` (status and error printed to stderr, never a traceback), 2 bad input | REAL | P1 | `test_run.py`, `test_error_paths.py` |
 | `utils/messages.py` | `print_messages` | `print_messages(messages: list[BaseMessage]) -> None` | REAL | P1 | `test_messages.py` |
-| `agents/common.py` | `run_tool_agent` | `(llm, tools, system_prompt, user_prompt, max_steps=5, agent_name=None) -> list[BaseMessage]` | REAL | P1 | `test_common.py`, `test_common_llm.py` |
+| `agents/common.py` | `run_tool_agent` | `(llm, tools, system_prompt, user_prompt, max_steps=5, agent_name=None) -> list[BaseMessage]`; a non-transient provider error (for example Groq 400 `tool_use_failed`) raises `ToolLoopError`, a `StructuredOutputError` subclass carrying the partial `messages`, which nodes turn into `state.error` | REAL | P1 | `test_common.py`, `test_common_llm.py`, `test_error_paths.py` |
 | `agents/common.py` | `execute_tool_call` | `(call: dict, tools_by_name) -> ToolMessage`, never raises (errors become `{"error"}`, `status="error"`) | REAL | P1 | `test_common.py` |
 | `agents/common.py` | `build_transcript` | `(messages, max_result_chars=6000) -> str`, input for the structured step | REAL | P1 | `test_common.py` |
 | `agents/common.py` | `structured_call` | `(llm, schema, system_prompt, user_prompt, method=None, agent_name=None, log=None) -> BaseModel`; strict `json_schema`, one retry with the error appended, then raises `StructuredOutputError` (nodes set `state.error`) | REAL | P1 | `test_common.py`, `test_common_llm.py` |

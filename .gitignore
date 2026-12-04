@@ -237,8 +237,11 @@ llm_cache/
 data/raw/
 *.pdf
 
-# Eval run outputs 
+# Eval run outputs
 eval/runs/
+
+# Error logs written by run.run_report
+logs/
 
 # Editors and OS
 .vscode/
