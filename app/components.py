@@ -26,6 +26,7 @@ NODE_LABELS = {
     "no_results": "No attacker behaviors found",
     "refusal": "Safety check: request refused",
     "security_assistant": "Answering as a defensive security assistant",
+    "question": "No behaviors found, answering it as a question",
 }
 # Fixed edges of the graph (graph.py): which node always runs after this one.
 NEXT_NODE = {"mapper": "validator"}

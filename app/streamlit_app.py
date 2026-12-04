@@ -183,11 +183,25 @@ def start_analysis(text: str, source: str | None) -> None:
         if len(text) > config.MAX_REPORT_CHARS:
             st.warning(f"The report is {len(text):,} characters; only the first {config.MAX_REPORT_CHARS:,} are analyzed.")
         state, trace, input_error = run_with_status(
-            stream_report(text, chat.id, force_bad_mapping=force), chat.id, "Analyzing the report",
+            stream_report(text, chat.id, force_bad_mapping=force, mode="auto"), chat.id, "Analyzing the report",
             "Analyzing report...",
         )
     if input_error or state is None:
         store.update(chat.id, status="error", error=input_error or "The run did not return a state.", trace=trace.model_dump())
+        st.rerun()
+    if any(e[0] == "node" and e[1] == "question" for e in trace.events):
+        # route_after_extractor (app mode) found no behaviors in a short input and answered it as a
+        # question: show it as a Q&A chat whose first turn is the graph's answer.
+        answer = state.followup_answer
+        turn = FollowUpTurn(
+            kind="question", question=text, status=state.status.value, error=state.error, trace=trace,
+            answer=answer.answer if answer else None,
+            cited_technique_ids=list(answer.cited_technique_ids) if answer else [],
+        )
+        store.update(
+            chat.id, kind="assistant", status="assistant", report_text="", title=fallback_title(text),
+            followups=[turn.model_dump()],
+        )
         st.rerun()
     fields = {
         "status": state.status.value,
@@ -370,8 +384,8 @@ def render_followup(chat: Chat, i: int, turn: FollowUpTurn) -> None:
             st.html(ui.banner_html("refusal", "Request refused", ui.REFUSAL_MESSAGE))
         else:
             st.html(ui.banner_html("error", "No answer", turn.error or "The answer did not finish."))
-        if turn.kind in ("followup", "security"):
-            render_under_the_hood(turn.trace, chat, graph_run=turn.kind == "followup")
+        if turn.kind in ("followup", "question", "security"):
+            render_under_the_hood(turn.trace, chat, graph_run=turn.kind != "security")
 
 
 def render_chat(chat: Chat) -> None:

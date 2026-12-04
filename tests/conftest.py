@@ -334,6 +334,42 @@ class FakeValidatorLLM:
         return {"raw": AIMessage(content=parsed.model_dump_json()), "parsed": parsed, "parsing_error": None}
 
 
+# Question node fakes ---------------------------------------------------------------
+
+# Prompts the fake question model received in the current test, newest last.
+QUESTION_PROMPTS: list[str] = []
+
+
+class _FakeQuestionToolStep:
+    def invoke(self, messages):
+        if isinstance(messages[-1], ToolMessage):
+            return AIMessage(content="done")
+        question = _QUESTION.search([m for m in messages if isinstance(m, HumanMessage)][-1].content).group(1)
+        call = {"name": "retrieve_techniques", "args": {"query": question}, "id": "fake-q1", "type": "tool_call"}
+        return AIMessage(content="", tool_calls=[call])
+
+
+class _FakeQuestionStructuredStep:
+    def invoke(self, messages):
+        from attack_mapper.agents.question import SecurityAnswer
+
+        prompt = [m for m in messages if isinstance(m, HumanMessage)][-1].content
+        QUESTION_PROMPTS.append(prompt)
+        ids = list(dict.fromkeys(re.findall(r'"id": "(T\d{4}(?:\.\d{3})?)"', prompt)))
+        parsed = SecurityAnswer(answer=f"Defensive answer citing {', '.join(ids) or 'no techniques'}.", cited_technique_ids=ids + ["T9999"])
+        return {"raw": AIMessage(content=parsed.model_dump_json()), "parsed": parsed, "parsing_error": None}
+
+
+class FakeQuestionLLM:
+    """Offline stand-in for the chat model used by the question node."""
+
+    def bind_tools(self, tools):
+        return _FakeQuestionToolStep()
+
+    def with_structured_output(self, schema, **kwargs):
+        return _FakeQuestionStructuredStep()
+
+
 @pytest.fixture(autouse=True)
 def offline_agents(request, monkeypatch):
     """Graph tests run offline unless marked llm. Only the agent modules' own references are
@@ -353,3 +389,8 @@ def offline_agents(request, monkeypatch):
     monkeypatch.setattr("attack_mapper.agents.followup.get_llm", lambda *a, **k: FakeFollowupLLM())
     monkeypatch.setattr("attack_mapper.agents.followup.retrieve_techniques", fake_retrieve_techniques)
     monkeypatch.setattr("attack_mapper.agents.followup.retrieve_mitigations", fake_retrieve_mitigations)
+    QUESTION_PROMPTS.clear()
+    monkeypatch.setattr("attack_mapper.agents.question.get_llm", lambda *a, **k: FakeQuestionLLM())
+    monkeypatch.setattr("attack_mapper.agents.question.retrieve_techniques", fake_retrieve_techniques)
+    monkeypatch.setattr("attack_mapper.agents.question.retrieve_mitigations", fake_retrieve_mitigations)
+    monkeypatch.setattr("attack_mapper.agents.question.validate_technique_id", fake_validator_id)
