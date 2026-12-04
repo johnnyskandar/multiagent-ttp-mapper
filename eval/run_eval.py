@@ -119,7 +119,7 @@ def main(argv: list[str] | None = None, *, results_dir: Path | None = None,
     preds = predictors or {"b1": b1_predict, "b2": b2_predict, "b3": b3_predict}
     valid = valid_ids if valid_ids is not None else active_ids()
     results: dict = {}
-    groq_calls = 0
+    groq_calls = rate_limited = 0
     print(f"Command: {command}")
 
     if "recall" in args.systems:
@@ -151,7 +151,7 @@ def main(argv: list[str] | None = None, *, results_dir: Path | None = None,
                 for name in llm_systems:
                     results[name] = run_system(name, rows, preds[name], valid)
                     print(f"{name.upper()} done on {results[name]['rows_done']} rows, Groq requests so far {counter.calls}")
-            groq_calls = counter.calls
+            groq_calls, rate_limited = counter.calls, counter.rate_limited
         else:
             print("Skipped B2/B3.")
 
@@ -164,6 +164,7 @@ def main(argv: list[str] | None = None, *, results_dir: Path | None = None,
         "data_path": str(args.data), "split": args.split, "rows_requested": args.rows,
         "attack_version": config.ATTACK_VERSION, "embedding_model": config.EMBEDDING_MODEL,
         "llm_model": config.LLM_MODEL, "llm_cache": config.LLM_CACHE, "groq_calls": groq_calls,
+        "rate_limited_429": rate_limited,
         "results": results,
     }
     path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
