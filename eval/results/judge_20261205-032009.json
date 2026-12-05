@@ -1,0 +1,935 @@
+{
+  "command": "python -m eval.llm_judge --judge-model qwen/qwen3.8-27b --yes",
+  "argv": [
+    "python",
+    "-m",
+    "eval.llm_judge",
+    "--judge-model",
+    "qwen/qwen3.8-27b",
+    "--yes"
+  ],
+  "date": "2026-12-05T03:20:09+02:00",
+  "judge_model_requested": "qwen/qwen3.8-27b",
+  "judge_model_used": "qwen/qwen3.8-27b",
+  "structured_method": "function_calling",
+  "system_under_test": "openai/gpt-oss-20b",
+  "inputs": {
+    "merged": "merged_20261205-000146.json",
+    "cisa": "cisa_20261205-011547.json"
+  },
+  "attack_version": "20.1",
+  "embedding_model": "BAAI/bge-small-en-v1.5",
+  "top_k": 5,
+  "groq_calls": 59,
+  "rate_limited_429": 3,
+  "items_planned": 24,
+  "items_done": 24,
+  "stopped": null,
+  "summary": {
+    "faithfulness": {
+      "eval": {
+        "judged": 14,
+        "yes": 13,
+        "no": 1,
+        "errors": 0,
+        "yes_rate": 0.9286
+      },
+      "cisa": {
+        "judged": 10,
+        "yes": 9,
+        "no": 1,
+        "errors": 0,
+        "yes_rate": 0.9
+      },
+      "overall": {
+        "judged": 24,
+        "yes": 22,
+        "no": 2,
+        "errors": 0,
+        "yes_rate": 0.9167
+      }
+    },
+    "context_precision": {
+      "eval": {
+        "judged": 14,
+        "errors": 0,
+        "mean_precision": 0.1714
+      },
+      "cisa": {
+        "judged": 10,
+        "errors": 0,
+        "mean_precision": 0.2
+      },
+      "overall": {
+        "judged": 24,
+        "errors": 0,
+        "mean_precision": 0.1833
+      }
+    },
+    "accepted_in_top5": {
+      "eval": {
+        "checked": 14,
+        "hits": 10,
+        "rate": 0.7143
+      },
+      "cisa": {
+        "checked": 10,
+        "hits": 8,
+        "rate": 0.8
+      },
+      "overall": {
+        "checked": 24,
+        "hits": 18,
+        "rate": 0.75
+      }
+    },
+    "answer_relevance": {
+      "cisa": {
+        "judged": 10,
+        "yes": 9,
+        "no": 1,
+        "errors": 0,
+        "yes_rate": 0.9
+      }
+    }
+  },
+  "items": [
+    {
+      "source": "eval",
+      "ref": "u00000",
+      "technique_id": "T1070.004",
+      "evidence_quote": "VOID MANTICORE has also manually deleted files from compromised hosts, to include selecting all files and then deleting them.",
+      "context": "VOID MANTICORE has conducted data wiping attacks on compromised systems. VOID MANTICORE has also manually deleted files from compromised hosts, to include selecting all files and then deleting them.",
+      "context_kind": "behavior",
+      "retrieval_query": "VOID MANTICORE has conducted data wiping attacks on compromised systems. VOID MANTICORE has also manually deleted files from compromised hosts, to include selecting all files and then deleting them.",
+      "technique_name": "File Deletion",
+      "faithfulness": {
+        "verdict": "yes",
+        "reason": "The source text explicitly states that the actor manually deleted files from compromised hosts, which directly aligns with the definition of T1070.004 (File Deletion) as removing files to minimize footprint."
+      },
+      "candidate_ids": [
+        "T1485",
+        "T1561.001",
+        "T1561",
+        "T1561.002",
+        "T1490"
+      ],
+      "accepted_in_top5": false,
+      "context_precision": {
+        "relevant_ids": [
+          "T1485"
+        ],
+        "dropped_ids": [],
+        "precision": 0.2,
+        "reason": "The behavior describes data wiping and manual deletion of files, which aligns with T1485 Data Destruction, but not with disk-level wiping techniques (T1561 variants) or recovery inhibition (T1490)."
+      }
+    },
+    {
+      "source": "eval",
+      "ref": "u00001",
+      "technique_id": "T1016",
+      "evidence_quote": "identify the IP of the infected host.",
+      "context": "TSCookie has the ability to identify the IP of the infected host.",
+      "context_kind": "behavior",
+      "retrieval_query": "TSCookie has the ability to identify the IP of the infected host.",
+      "technique_name": "System Network Configuration Discovery",
+      "faithfulness": {
+        "verdict": "yes",
+        "reason": "Identifying the IP of the infected host is a form of gathering network configuration details, which aligns with the definition of T1016."
+      },
+      "candidate_ids": [
+        "T1046",
+        "T1040",
+        "T1557.001",
+        "T1567",
+        "T1189"
+      ],
+      "accepted_in_top5": false,
+      "context_precision": {
+        "relevant_ids": [],
+        "dropped_ids": [],
+        "precision": 0.0,
+        "reason": "Identifying the infected host's IP address is not described by any of the provided candidates, which cover network service discovery, sniffing, name resolution poisoning, web service exfiltration, and drive-by compromise."
+      }
+    },
+    {
+      "source": "eval",
+      "ref": "u00002",
+      "technique_id": "T1041",
+      "evidence_quote": "LAMEHUG can exfiltrate collected system information and documents to C2.",
+      "context": "LAMEHUG can exfiltrate collected system information and documents to C2.",
+      "context_kind": "behavior",
+      "retrieval_query": "LAMEHUG can exfiltrate collected system information and documents to C2.",
+      "technique_name": "Exfiltration Over C2 Channel",
+      "faithfulness": {
+        "verdict": "yes",
+        "reason": "The source text explicitly states that LAMEHUG exfiltrates collected data to C2, which directly matches the definition of exfiltrating data over an existing command and control channel."
+      },
+      "candidate_ids": [
+        "T1560",
+        "T1560.001",
+        "T1665",
+        "T1561.001",
+        "T1041"
+      ],
+      "accepted_in_top5": true,
+      "context_precision": {
+        "relevant_ids": [
+          "T1041"
+        ],
+        "dropped_ids": [],
+        "precision": 0.2,
+        "reason": "The behavior describes exfiltrating collected data to C2, which directly matches T1041 Exfiltration Over C2 Channel."
+      }
+    },
+    {
+      "source": "eval",
+      "ref": "u00005",
+      "technique_id": "T1573.001",
+      "evidence_quote": "used a simple XOR cipher for C2",
+      "context": "Bisonal variants reported on in 2014 and 2015 used a simple XOR cipher for C2. Some Bisonal samples encrypt C2 communications with RC4.",
+      "context_kind": "behavior",
+      "retrieval_query": "Bisonal variants reported on in 2014 and 2015 used a simple XOR cipher for C2. Some Bisonal samples encrypt C2 communications with RC4.",
+      "technique_name": "Symmetric Cryptography",
+      "faithfulness": {
+        "verdict": "yes",
+        "reason": "The source text explicitly states that some Bisonal samples encrypt C2 communications with RC4, which is a symmetric encryption algorithm listed in the technique definition."
+      },
+      "candidate_ids": [
+        "T1001",
+        "T1041",
+        "T1573.002",
+        "T1573.001",
+        "T1102.001"
+      ],
+      "accepted_in_top5": true,
+      "context_precision": {
+        "relevant_ids": [
+          "T1573.001"
+        ],
+        "dropped_ids": [],
+        "precision": 0.2,
+        "reason": "The behavior describes using XOR and RC4, which are symmetric encryption algorithms, to conceal C2 communications, matching T1573.001."
+      }
+    },
+    {
+      "source": "eval",
+      "ref": "u00006",
+      "technique_id": "T1059.001",
+      "evidence_quote": "distributed via a PowerShell script.",
+      "context": "Tsundere Botnet has been distributed via a PowerShell script.",
+      "context_kind": "behavior",
+      "retrieval_query": "Tsundere Botnet has been distributed via a PowerShell script.",
+      "technique_name": "PowerShell",
+      "faithfulness": {
+        "verdict": "yes",
+        "reason": "The source text explicitly states the botnet was distributed via a PowerShell script, which directly aligns with the technique definition of abusing PowerShell scripts for execution."
+      },
+      "candidate_ids": [
+        "T1059.001",
+        "T1584.005",
+        "T1080",
+        "T1499",
+        "T1583.005"
+      ],
+      "accepted_in_top5": true,
+      "context_precision": {
+        "relevant_ids": [
+          "T1059.001"
+        ],
+        "dropped_ids": [],
+        "precision": 0.2,
+        "reason": "The behavior describes distribution via a PowerShell script, which aligns with abusing PowerShell for execution, while the other candidates concern botnet infrastructure, shared content, or DoS not evidenced here."
+      }
+    },
+    {
+      "source": "eval",
+      "ref": "u00008",
+      "technique_id": "T1059",
+      "evidence_quote": "reads command line arguments",
+      "context": "Gomir reads command line arguments and parses them for functionality when executed from a Linux shell, and can execute arbitrary strings passed to it as shell commands.",
+      "context_kind": "behavior",
+      "retrieval_query": "Gomir reads command line arguments and parses them for functionality when executed from a Linux shell, and can execute arbitrary strings passed to it as shell commands.",
+      "technique_name": "Command and Scripting Interpreter",
+      "faithfulness": {
+        "verdict": "yes",
+        "reason": "The source text states the tool is executed from a Linux shell and can execute arbitrary strings as shell commands, which aligns with abusing a command-line interface to execute commands."
+      },
+      "candidate_ids": [
+        "T1036.011",
+        "T1059.004",
+        "T1027.010",
+        "T1059.003",
+        "T1497.001"
+      ],
+      "accepted_in_top5": false,
+      "context_precision": {
+        "relevant_ids": [
+          "T1059.004"
+        ],
+        "dropped_ids": [],
+        "precision": 0.2,
+        "reason": "The behavior describes executing arbitrary strings as shell commands from a Linux shell, which aligns with abusing Unix shell commands for execution."
+      }
+    },
+    {
+      "source": "eval",
+      "ref": "u00009",
+      "technique_id": "T1560.003",
+      "evidence_quote": "compress and encrypt archived files into multiple .sft files with a repeated xor encryption scheme.",
+      "context": "StrongPity can compress and encrypt archived files into multiple .sft files with a repeated xor encryption scheme.",
+      "context_kind": "behavior",
+      "retrieval_query": "StrongPity can compress and encrypt archived files into multiple .sft files with a repeated xor encryption scheme.",
+      "technique_name": "Archive via Custom Method",
+      "faithfulness": {
+        "verdict": "yes",
+        "reason": "The source text explicitly describes compressing and encrypting archived files using a repeated XOR encryption scheme, which directly matches the definition of T1560.003 (Archive via Custom Method) that includes encryption with XOR as a custom archival method."
+      },
+      "candidate_ids": [
+        "T1027.015",
+        "T1560.003",
+        "T1560.001",
+        "T1560.002",
+        "T1560"
+      ],
+      "accepted_in_top5": true,
+      "context_precision": {
+        "relevant_ids": [
+          "T1560.003"
+        ],
+        "dropped_ids": [],
+        "precision": 0.2,
+        "reason": "The behavior describes compressing and encrypting files using a custom repeated XOR scheme, which directly matches the definition of Archive via Custom Method."
+      }
+    },
+    {
+      "source": "eval",
+      "ref": "u00010",
+      "technique_id": "T1190",
+      "evidence_quote": "exploited the ProxyLogon vulnerability",
+      "context": "ToddyCat has exploited the ProxyLogon vulnerability (CVE-2021-26855) to compromise Exchange Servers at multiple organizations.",
+      "context_kind": "behavior",
+      "retrieval_query": "ToddyCat has exploited the ProxyLogon vulnerability (CVE-2021-26855) to compromise Exchange Servers at multiple organizations.",
+      "technique_name": "Exploit Public-Facing Application",
+      "faithfulness": {
+        "verdict": "yes",
+        "reason": "The source text describes exploiting a known vulnerability (ProxyLogon) in Exchange Servers, which aligns with the definition of exploiting a weakness in a system to gain access."
+      },
+      "candidate_ids": [
+        "T1189",
+        "T1190",
+        "T1210",
+        "T1211",
+        "T1677"
+      ],
+      "accepted_in_top5": true,
+      "context_precision": {
+        "relevant_ids": [
+          "T1190"
+        ],
+        "dropped_ids": [],
+        "precision": 0.2,
+        "reason": "Exploiting the ProxyLogon vulnerability (CVE-2021-26855) in Exchange Servers to gain initial access is a classic example of exploiting a public-facing application."
+      }
+    },
+    {
+      "source": "eval",
+      "ref": "u00011",
+      "technique_id": "T1592",
+      "evidence_quote": "Volt Typhoon has conducted pre-compromise reconnaissance for victim host information.",
+      "context": "Volt Typhoon has conducted pre-compromise reconnaissance for victim host information.",
+      "context_kind": "behavior",
+      "retrieval_query": "Volt Typhoon has conducted pre-compromise reconnaissance for victim host information.",
+      "technique_name": "Gather Victim Host Information",
+      "faithfulness": {
+        "verdict": "yes",
+        "reason": "The source text explicitly states that reconnaissance was conducted for victim host information, which directly aligns with the definition of T1592."
+      },
+      "candidate_ids": [
+        "T1592",
+        "T1592.003",
+        "T1594",
+        "T1592.002",
+        "T1589"
+      ],
+      "accepted_in_top5": true,
+      "context_precision": {
+        "relevant_ids": [
+          "T1592"
+        ],
+        "dropped_ids": [],
+        "precision": 0.2,
+        "reason": "The behavior explicitly describes gathering victim host information, which directly matches the definition of T1592."
+      }
+    },
+    {
+      "source": "eval",
+      "ref": "u00012",
+      "technique_id": "T1057",
+      "evidence_quote": "enumerate current running processes on the targeted machine.",
+      "context": "KOPILUWAK can enumerate current running processes on the targeted machine.",
+      "context_kind": "behavior",
+      "retrieval_query": "KOPILUWAK can enumerate current running processes on the targeted machine.",
+      "technique_name": "Process Discovery",
+      "faithfulness": {
+        "verdict": "yes",
+        "reason": "The source text explicitly states the capability to enumerate current running processes, which directly matches the definition of T1057 Process Discovery."
+      },
+      "candidate_ids": [
+        "T1057",
+        "T1053",
+        "T1010",
+        "T1053.005",
+        "T1053.003"
+      ],
+      "accepted_in_top5": true,
+      "context_precision": {
+        "relevant_ids": [
+          "T1057"
+        ],
+        "dropped_ids": [],
+        "precision": 0.2,
+        "reason": "The behavior describes enumerating current running processes, which directly matches the definition of Process Discovery (T1057)."
+      }
+    },
+    {
+      "source": "eval",
+      "ref": "u00013",
+      "technique_id": "T1567.002",
+      "evidence_quote": "exfiltrating files",
+      "context": "Threat Group-3390 has detached network shares after exfiltrating files, likely to evade detection.",
+      "context_kind": "behavior",
+      "retrieval_query": "Threat Group-3390 has detached network shares after exfiltrating files, likely to evade detection.",
+      "technique_name": "Exfiltration to Cloud Storage",
+      "faithfulness": {
+        "verdict": "no",
+        "reason": "The source text mentions exfiltrating files and detaching network shares, but provides no indication that the data was sent to a cloud storage service, which is the specific requirement of T1567.002."
+      },
+      "candidate_ids": [
+        "T1080",
+        "T1039",
+        "T1565.002",
+        "T1485",
+        "T1030"
+      ],
+      "accepted_in_top5": false,
+      "context_precision": {
+        "relevant_ids": [],
+        "dropped_ids": [],
+        "precision": 0.0,
+        "reason": "Detaching network shares to evade detection is not described by any of the provided candidates, which cover tainting shared content, collecting data from shares, manipulating transmitted data, destroying data, or limiting transfer sizes."
+      }
+    },
+    {
+      "source": "eval",
+      "ref": "u00014",
+      "technique_id": "T1566.001",
+      "evidence_quote": "executed through victim interaction with malicious email attachments",
+      "context": "LAMEHUG has been executed through victim interaction with malicious email attachments made to look like legitimate AI applications or documents.",
+      "context_kind": "behavior",
+      "retrieval_query": "LAMEHUG has been executed through victim interaction with malicious email attachments made to look like legitimate AI applications or documents.",
+      "technique_name": "Spearphishing Attachment",
+      "faithfulness": {
+        "verdict": "yes",
+        "reason": "The source text explicitly describes victims interacting with malicious email attachments, which directly matches the definition of T1566.001 (spearphishing with a malicious attachment)."
+      },
+      "candidate_ids": [
+        "T1667",
+        "T1566.001",
+        "T1566",
+        "T1598.003",
+        "T1598.002"
+      ],
+      "accepted_in_top5": true,
+      "context_precision": {
+        "relevant_ids": [
+          "T1566.001"
+        ],
+        "dropped_ids": [],
+        "precision": 0.2,
+        "reason": "The behavior describes execution via malicious email attachments disguised as legitimate applications, which matches Spearphishing Attachment (T1566.001)."
+      }
+    },
+    {
+      "source": "eval",
+      "ref": "u00016",
+      "technique_id": "T1205",
+      "evidence_quote": "provides a reverse shell is triggered upon receipt of a packet with a special string, sent to any port.",
+      "context": "Chaos provides a reverse shell is triggered upon receipt of a packet with a special string, sent to any port.",
+      "context_kind": "behavior",
+      "retrieval_query": "Chaos provides a reverse shell is triggered upon receipt of a packet with a special string, sent to any port.",
+      "technique_name": "Traffic Signaling",
+      "faithfulness": {
+        "verdict": "yes",
+        "reason": "The source text describes a reverse shell triggered by a packet containing a special string, which aligns with the definition of traffic signaling using a magic value to trigger malicious functionality."
+      },
+      "candidate_ids": [
+        "T1205",
+        "T1563.001",
+        "T1059.004",
+        "T1001.001",
+        "T1102.002"
+      ],
+      "accepted_in_top5": true,
+      "context_precision": {
+        "relevant_ids": [
+          "T1205"
+        ],
+        "dropped_ids": [],
+        "precision": 0.2,
+        "reason": "The behavior describes triggering a reverse shell upon receipt of a packet containing a special string, which matches Traffic Signaling's use of a magic value or sequence to activate malicious functionality."
+      }
+    },
+    {
+      "source": "eval",
+      "ref": "u00019",
+      "technique_id": "T1543",
+      "evidence_quote": "Some Sakula samples install themselves as services for persistence by calling WinExec with the net start argument.",
+      "context": "Some Sakula samples install themselves as services for persistence by calling WinExec with the net start argument.",
+      "context_kind": "behavior",
+      "retrieval_query": "Some Sakula samples install themselves as services for persistence by calling WinExec with the net start argument.",
+      "technique_name": "Create or Modify System Process",
+      "faithfulness": {
+        "verdict": "yes",
+        "reason": "The source text explicitly states that the malware installs itself as a service for persistence, which directly aligns with the T1543 definition of creating or modifying system-level processes (services) for persistence."
+      },
+      "candidate_ids": [
+        "T1543",
+        "T1543.004",
+        "T1543.002",
+        "T1037.005",
+        "T1037.003"
+      ],
+      "accepted_in_top5": true,
+      "context_precision": {
+        "relevant_ids": [
+          "T1543"
+        ],
+        "dropped_ids": [],
+        "precision": 0.2,
+        "reason": "Installing a sample as a Windows service for persistence matches T1543 Create or Modify System Process, while the other candidates are specific to macOS/Linux or logon scripts."
+      }
+    },
+    {
+      "source": "cisa",
+      "ref": "akira",
+      "technique_id": "T1136.002",
+      "technique_name": "Domain Account",
+      "evidence_quote": "creating new domain accounts",
+      "context": "Once initial access is achieved, Akira threat actors attempt to establish persistence by creating new domain accounts to abuse the functions of domain controllers. In some instances, the authoring organizations identified Akira threat actors creating an administrative account named itadm.",
+      "context_kind": "paragraph",
+      "retrieval_query": "Once initial access is achieved, Akira threat actors attempt to establish persistence by creating new domain accounts to abuse the functions of domain controllers.",
+      "detection_hint": "Monitor for suspicious execution of account‑creation commands (e.g., 'net user /add /domain' or PowerShell cmdlets) on domain controllers and correlate with account‑creation event logs.",
+      "faithfulness": {
+        "verdict": "yes",
+        "reason": "The source text explicitly states that the threat actors create new domain accounts to establish persistence, which directly aligns with the definition of T1136.002."
+      },
+      "candidate_ids": [
+        "T1585",
+        "T1136.002",
+        "T1078.002",
+        "T1585.002",
+        "T1668"
+      ],
+      "accepted_in_top5": true,
+      "context_precision": {
+        "relevant_ids": [
+          "T1136.002"
+        ],
+        "dropped_ids": [],
+        "precision": 0.2,
+        "reason": "The behavior describes creating new domain accounts to establish persistence, which directly matches T1136.002 (Create Account: Domain Account)."
+      },
+      "mitigations": [
+        "M1026 Privileged Account Management: Limit the number of accounts with permissions to create other accounts and avoid using domain administrator accounts for routine tasks.",
+        "M1030 Network Segmentation: Restrict network access to domain controllers and account‑management systems with firewalls and access controls.",
+        "M1028 Operating System Configuration: Harden domain controllers by applying proper security settings and hardening measures.",
+        "M1032 Multi-factor Authentication: Require MFA for all privileged and user accounts to reduce the risk of unauthorized account creation."
+      ],
+      "answer_relevance": {
+        "verdict": "yes",
+        "reason": "The mitigations directly target the prerequisites for creating domain accounts (limiting privileged account creation rights, segmenting access to domain controllers, hardening OS, and enforcing MFA), and the detection hint specifically monitors for the account-creation commands and logs associated with this technique."
+      }
+    },
+    {
+      "source": "cisa",
+      "ref": "bianlian",
+      "technique_id": "T1021.001",
+      "technique_name": "Remote Desktop Protocol",
+      "evidence_quote": "leveraging compromised Remote Desktop Protocol (RDP) credentials",
+      "context": "BianLian group actors gain initial access to networks by leveraging compromised Remote Desktop Protocol (RDP) credentials likely acquired from initial access brokers or via phishing.",
+      "context_kind": "paragraph",
+      "retrieval_query": "BianLian group actors gain initial access to networks by leveraging compromised Remote Desktop Protocol (RDP) credentials likely acquired from initial access brokers or via phishing.",
+      "detection_hint": "Monitor Windows RDP logons followed by unusual process execution, file access, or lateral movement activity within a short timeframe.",
+      "faithfulness": {
+        "verdict": "yes",
+        "reason": "The source text explicitly states the actors gain initial access by leveraging compromised RDP credentials, which directly aligns with the technique definition of using valid accounts to log in via RDP."
+      },
+      "candidate_ids": [
+        "T1021.001",
+        "T1650",
+        "T1563.002",
+        "T1200",
+        "T1585"
+      ],
+      "accepted_in_top5": true,
+      "context_precision": {
+        "relevant_ids": [
+          "T1021.001",
+          "T1650"
+        ],
+        "dropped_ids": [],
+        "precision": 0.4,
+        "reason": "The behavior describes gaining initial access via compromised RDP credentials (T1021.001) that were likely acquired from initial access brokers (T1650)."
+      },
+      "mitigations": [
+        "M1035 Limit Access to Resource Over Network: Use remote desktop gateways.",
+        "M1018 User Account Management: Limit remote user permissions if remote access is necessary.",
+        "M1047 Audit: Audit the Remote Desktop Users group membership regularly. Remove unnecessary accounts and groups from Remote Desktop Users groups.",
+        "M1032 Multi-factor Authentication: Use multi-factor authentication for remote logins.",
+        "M1028 Operating System Configuration: Change GPOs to define shorter timeouts sessions and maximum amount of time any single session can be active. Change GPOs to specify the maximum amount of time that a disconnected session stays active.",
+        "M1030 Network Segmentation: Do not leave RDP accessible from the internet. Enable firewall rules to block RDP traffic between network security zones within a network.",
+        "M1042 Disable or Remove Feature or Program: Disable the RDP service if it is unnecessary.",
+        "M1026 Privileged Account Management: Consider removing the local Administrators group from the list of groups allowed to log in through RDP."
+      ],
+      "answer_relevance": {
+        "verdict": "yes",
+        "reason": "The mitigations directly target RDP access (disabling the service, network segmentation, MFA, account management) and the detection hint monitors RDP logons followed by suspicious activity, which aligns with the technique's definition."
+      }
+    },
+    {
+      "source": "cisa",
+      "ref": "bianlian",
+      "technique_id": "T1190",
+      "technique_name": "Exploit Public-Facing Application",
+      "evidence_quote": "leveraging the ProxyShell (CVE-2021-34473, CVE-2021-34523, and CVE-2021-31207) exploit chain to gain initial access",
+      "context": "BianLian group actors target public-facing applications of both Windows and ESXi infrastructure, possibly leveraging the ProxyShell (CVE-2021-34473, CVE-2021-34523, and CVE-2021-31207) exploit chain to gain initial access.",
+      "context_kind": "paragraph",
+      "retrieval_query": "BianLian group actors target public-facing applications of both Windows and ESXi infrastructure, possibly leveraging the ProxyShell (CVE-2021-34473, CVE-2021-34523, and CVE-2021-31207) exploit chain to gain initial access.",
+      "detection_hint": "Detect abnormal request patterns to public endpoints, elevated 4xx/5xx or unusual methods/paths, and server responses indicating exploitation attempts.",
+      "faithfulness": {
+        "verdict": "yes",
+        "reason": "The source text explicitly states the actors target public-facing applications and leverage an exploit chain to gain initial access, which directly aligns with the definition of exploiting a weakness in an Internet-facing system for initial access."
+      },
+      "candidate_ids": [
+        "T1210",
+        "T1027",
+        "T1190",
+        "T1090.003",
+        "T1567.004"
+      ],
+      "accepted_in_top5": true,
+      "context_precision": {
+        "relevant_ids": [
+          "T1190"
+        ],
+        "dropped_ids": [],
+        "precision": 0.2,
+        "reason": "The behavior describes exploiting public-facing applications (Windows and ESXi) via the ProxyShell exploit chain to gain initial access, which directly matches T1190 Exploit Public-Facing Application."
+      },
+      "mitigations": [
+        "M1016 Vulnerability Scanning: Regularly scan externally facing systems for vulnerabilities and establish procedures to rapidly patch systems when critical vulnerabilities are discovered through scanning and through public disclosure.",
+        "M1050 Exploit Protection: Web Application Firewalls may be used to limit exposure of applications to prevent exploit traffic from reaching the application.",
+        "M1048 Application Isolation and Sandboxing: Application isolation will limit what other processes and system features the exploited target can access.",
+        "M1037 Filter Network Traffic: Restrict outbound network traffic from public-facing servers to prevent unauthorized connections from initiating communications with attacker-controlled infrastructure.",
+        "M1026 Privileged Account Management: Use least privilege for service accounts will limit what permissions the exploited process gets on the rest of the system.",
+        "M1051 Update Software: Update software regularly by employing patch management for externally exposed applications.",
+        "M1035 Limit Access to Resource Over Network: Ensure that all publicly exposed services are actually intended to be so, and restrict access to any that should only be available internally.",
+        "M1030 Network Segmentation: Segment externally facing servers and services from the rest of the network with a DMZ or on separate hosting infrastructure."
+      ],
+      "answer_relevance": {
+        "verdict": "yes",
+        "reason": "The mitigations directly target the technique by reducing the attack surface (M1035, M1030), preventing exploitation (M1050, M1016, M1051), and limiting post-exploitation impact (M1048, M1026, M1037), while the detection hint focuses on identifying exploitation attempts against public endpoints."
+      }
+    },
+    {
+      "source": "cisa",
+      "ref": "bianlian",
+      "technique_id": "T1219",
+      "technique_name": "Remote Access Tools",
+      "evidence_quote": "install remote management and access software for persistence and command and control",
+      "context": "BianLian group actors implant a custom backdoor specific to each victim written in Go (see the Indicators of Compromise Section for an example) and install remote management and access software for persistence and command and control.",
+      "context_kind": "paragraph",
+      "retrieval_query": "BianLian group actors implant a custom backdoor specific to each victim written in Go (see the Indicators of Compromise Section for an example) and install remote management and access software for persistence and command and control.",
+      "detection_hint": "Observe a chain of remote access tool behavior: initial execution of remote-control/assist agent, persistence via service or autorun, long-lived outbound connection/tunnel, and inter-activity with other processes.",
+      "faithfulness": {
+        "verdict": "yes",
+        "reason": "The source text explicitly states the actors install \"remote management and access software for persistence and command and control,\" which directly aligns with the T1219 definition of using legitimate remote access tools to establish a command and control channel."
+      },
+      "candidate_ids": [
+        "T1668",
+        "T1684",
+        "T1195.003",
+        "T1525",
+        "T1195.001"
+      ],
+      "accepted_in_top5": false,
+      "context_precision": {
+        "relevant_ids": [],
+        "dropped_ids": [],
+        "precision": 0.0,
+        "reason": "The behavior describes implanting a custom backdoor and installing remote management software for persistence and C2, which does not match any of the provided candidates (Exclusive Control, Social Engineering, Supply Chain Compromise, or Implant Internal Image)."
+      },
+      "mitigations": [
+        "M1037 Filter Network Traffic: Properly configure firewalls, application firewalls, and proxies to limit outgoing traffic to sites and services used by remote access software.",
+        "M1038 Execution Prevention: Use application control to mitigate installation and use of unapproved software that can be used for remote access.",
+        "M1031 Network Intrusion Prevention: Network intrusion detection and prevention systems that use network signatures may be able to prevent traffic to remote access services.",
+        "M1042 Disable or Remove Feature or Program: Consider disabling unnecessary remote connection functionality, including both unapproved software installations and specific features built into supported applications.",
+        "M1034 Limit Hardware Installation: Block the use of IP-based KVM devices within the network if they are not required."
+      ],
+      "answer_relevance": {
+        "verdict": "yes",
+        "reason": "The mitigations directly target remote access software and KVM devices, and the detection hint describes the characteristic behavior of remote access tools, so they address T1219."
+      }
+    },
+    {
+      "source": "cisa",
+      "ref": "black_basta",
+      "technique_id": "T1210",
+      "technique_name": "Exploitation of Remote Services",
+      "evidence_quote": "Black Basta affiliates began exploiting ConnectWise vulnerability CVE-2024-1709.",
+      "context": "Starting in February 2024, Black Basta affiliates began exploiting ConnectWise vulnerability CVE-2024-1709. In some instances, affiliates have been observed abusing valid credentials.",
+      "context_kind": "paragraph",
+      "retrieval_query": "Starting in February 2024, Black Basta affiliates began exploiting ConnectWise vulnerability CVE-2024-1709.",
+      "detection_hint": "Monitor inbound traffic to remote service ports (e.g., SMB/RPC 445/135, RDP 3389, WinRM 5985/5986) and correlate with near‑time service instability or abnormal restarts, as well as suspicious child process creation under the service.",
+      "faithfulness": {
+        "verdict": "yes",
+        "reason": "The source text describes exploitation of a specific vulnerability (CVE-2024-1709) in a remote service (ConnectWise), which aligns with the definition of T1210 as exploiting remote services to gain unauthorized access."
+      },
+      "candidate_ids": [
+        "T1210",
+        "T1499.004",
+        "T1687",
+        "T1190",
+        "T1205.002"
+      ],
+      "accepted_in_top5": true,
+      "context_precision": {
+        "relevant_ids": [
+          "T1190"
+        ],
+        "dropped_ids": [],
+        "precision": 0.2,
+        "reason": "Exploiting a vulnerability in ConnectWise, a remote access management platform typically exposed to the internet, to gain initial access aligns with Exploit Public-Facing Application."
+      },
+      "mitigations": [
+        "M1016 Vulnerability Scanning: Regularly scan the internal network for available services to identify new and potentially vulnerable services.",
+        "M1026 Privileged Account Management: Minimize permissions and access for service accounts to limit impact of exploitation.",
+        "M1042 Disable or Remove Feature or Program: Minimize available services to only those that are necessary.",
+        "M1030 Network Segmentation: Segment networks and systems appropriately to reduce access to critical systems and services to controlled methods.",
+        "M1050 Exploit Protection: Use security applications that look for behavior used during exploitation such as Windows Defender Exploit Guard (WDEG) and the Enhanced Mitigation Experience Toolkit (EMET).",
+        "M1051 Update Software: Update software regularly by employing patch management for internal enterprise endpoints and servers.",
+        "M1019 Threat Intelligence Program: Develop a robust cyber threat intelligence capability to determine what types and levels of threat may use software exploits and 0-days against a particular organization.",
+        "M1048 Application Isolation and Sandboxing: Make it difficult for adversaries to advance their operation through exploitation of undiscovered or unpatched vulnerabilities by using sandboxing. Other types of virtualization and application mic..."
+      ],
+      "answer_relevance": {
+        "verdict": "yes",
+        "reason": "The mitigations (vulnerability scanning, patching, exploit protection, segmentation, etc.) and the detection hint (monitoring remote service ports and service instability) directly target the exploitation of remote services described in T1210."
+      }
+    },
+    {
+      "source": "cisa",
+      "ref": "black_basta",
+      "technique_id": "T1078",
+      "technique_name": "Valid Accounts",
+      "evidence_quote": "affiliates have been observed abusing valid credentials.",
+      "context": "Starting in February 2024, Black Basta affiliates began exploiting ConnectWise vulnerability CVE-2024-1709. In some instances, affiliates have been observed abusing valid credentials.",
+      "context_kind": "paragraph",
+      "retrieval_query": "In some instances, affiliates have been observed abusing valid credentials.",
+      "detection_hint": "Detect anomalous logon patterns, abnormal logon types, and inconsistent geographic or time-based activity across Windows endpoints; on Linux, monitor SSH logins for valid account misuse.",
+      "faithfulness": {
+        "verdict": "yes",
+        "reason": "The source text explicitly states that affiliates were \"observed abusing valid credentials,\" which directly aligns with the T1078 definition of abusing credentials of existing accounts."
+      },
+      "candidate_ids": [
+        "T1078",
+        "T1212",
+        "T1589.001",
+        "T1586",
+        "T1606"
+      ],
+      "accepted_in_top5": true,
+      "context_precision": {
+        "relevant_ids": [
+          "T1078"
+        ],
+        "dropped_ids": [],
+        "precision": 0.2,
+        "reason": "The behavior describes affiliates abusing valid credentials, which directly matches T1078 Valid Accounts."
+      },
+      "mitigations": [
+        "M1036 Account Use Policies: Use conditional access policies to block logins from non-compliant devices or from outside defined organization IP ranges.",
+        "M1026 Privileged Account Management: Audit domain and local accounts as well as their permission levels routinely to look for situations that could allow an adversary to gain wide access by obtaining credentials of a privileged account.",
+        "M1032 Multi-factor Authentication: Implement multi-factor authentication (MFA) across all account types, including default, local, domain, and cloud accounts, to prevent unauthorized access, even if credentials are compromised.",
+        "M1018 User Account Management: Regularly audit user accounts for activity and deactivate or remove any that are no longer needed.",
+        "M1017 User Training: Train users to only accept valid push notifications and to report suspicious push notifications.",
+        "M1015 Active Directory Configuration: Disable legacy authentication, which does not support MFA, and require the use of modern authentication protocols instead.",
+        "M1013 Application Developer Guidance: Ensure that applications do not store sensitive data or credentials insecurely.",
+        "M1027 Password Policies: Applications and appliances that utilize default username and password should be changed immediately after the installation, and before deployment to a production environment. When possible, applic..."
+      ],
+      "answer_relevance": {
+        "verdict": "yes",
+        "reason": "The mitigations (MFA, account management, password policies) and the detection hint (monitoring anomalous logon patterns) directly target the use of compromised valid credentials, which is the core of T1078."
+      }
+    },
+    {
+      "source": "cisa",
+      "ref": "blacksuit",
+      "technique_id": "T1102.002",
+      "technique_name": "Bidirectional Communication",
+      "evidence_quote": "communicate with command and control (C2) infrastructure",
+      "context": "Once BlackSuit actors gain access to a network, they communicate with command and control (C2) infrastructure and download multiple tools. Legitimate Windows software is repurposed by BlackSuit actors to strengthen their foothold within the victim’s network. Ransomware operators often use open source projects to aid their intrusion activities.",
+      "context_kind": "paragraph",
+      "retrieval_query": "Once BlackSuit actors gain access to a network, they communicate with command and control (C2) infrastructure and download multiple tools.",
+      "detection_hint": "Monitor for processes that initiate encrypted HTTPS connections to common web service domains followed by abnormal data upload or automated posting behavior.",
+      "faithfulness": {
+        "verdict": "no",
+        "reason": "The source text only mentions communicating with C2 infrastructure and downloading tools, without specifying the use of a legitimate external Web service for bidirectional command and output transmission, which is required by the technique definition."
+      },
+      "candidate_ids": [
+        "T1102.002",
+        "T1608",
+        "T1104",
+        "T1102.003",
+        "T1001"
+      ],
+      "accepted_in_top5": true,
+      "context_precision": {
+        "relevant_ids": [
+          "T1608"
+        ],
+        "dropped_ids": [],
+        "precision": 0.2,
+        "reason": "The behavior describes downloading multiple tools after gaining access, which aligns with staging capabilities for use during operations."
+      },
+      "mitigations": [
+        "M1021 Restrict Web-Based Content: Use web proxies or firewalls to block or filter unauthorized external web services, preventing the attacker from establishing C2 channels.",
+        "M1031 Network Intrusion Prevention: Deploy NIPS/IDS that detect and block anomalous bidirectional traffic patterns typical of C2 communications."
+      ],
+      "answer_relevance": {
+        "verdict": "yes",
+        "reason": "The mitigations target blocking unauthorized web services and detecting anomalous bidirectional traffic, and the detection hint focuses on HTTPS connections to web service domains with abnormal upload/posting behavior, all of which directly address the use of legitimate web services for bidirectional C2 communication."
+      }
+    },
+    {
+      "source": "cisa",
+      "ref": "blacksuit",
+      "technique_id": "T1105",
+      "technique_name": "Ingress Tool Transfer",
+      "evidence_quote": "download multiple tools",
+      "context": "Once BlackSuit actors gain access to a network, they communicate with command and control (C2) infrastructure and download multiple tools. Legitimate Windows software is repurposed by BlackSuit actors to strengthen their foothold within the victim’s network. Ransomware operators often use open source projects to aid their intrusion activities.",
+      "context_kind": "paragraph",
+      "retrieval_query": "Once BlackSuit actors gain access to a network, they communicate with command and control (C2) infrastructure and download multiple tools.",
+      "detection_hint": "Watch for uncommon processes initiating network connections to external hosts followed by file creation, indicating downloaded tools.",
+      "faithfulness": {
+        "verdict": "yes",
+        "reason": "The source text explicitly states that the actors \"download multiple tools\" after gaining access, which directly aligns with the definition of transferring tools from an external system into the compromised environment."
+      },
+      "candidate_ids": [
+        "T1102.002",
+        "T1608",
+        "T1104",
+        "T1102.003",
+        "T1001"
+      ],
+      "accepted_in_top5": false,
+      "context_precision": {
+        "relevant_ids": [
+          "T1608"
+        ],
+        "dropped_ids": [],
+        "precision": 0.2,
+        "reason": "The behavior describes downloading multiple tools after gaining access, which aligns with staging capabilities for use during operations."
+      },
+      "mitigations": [
+        "M1037 Filter Network Traffic: Block outbound connections to unapproved external destinations and restrict use of tools like curl, wget, or scp to known, trusted IPs and protocols.",
+        "M1031 Network Intrusion Prevention: Use NIPS/IDS to detect and stop unusual outbound file transfers or connections to unfamiliar domains."
+      ],
+      "answer_relevance": {
+        "verdict": "yes",
+        "reason": "The mitigations directly target the technique's core behavior of transferring tools from external systems by filtering network traffic and using intrusion prevention, while the detection hint correctly identifies the observable pattern of external connections followed by file creation."
+      }
+    },
+    {
+      "source": "cisa",
+      "ref": "scattered_spider",
+      "technique_id": "T1566",
+      "technique_name": "Phishing",
+      "evidence_quote": "Scattered Spider intrusions historically began with broad phishing and smishing attempts against a target using organization-specific crafted domains",
+      "context": "Scattered Spider intrusions historically began with broad phishing and smishing attempts against a target using organization-specific crafted domains, such as the domains listed in Table 3.",
+      "context_kind": "paragraph",
+      "retrieval_query": "Scattered Spider intrusions historically began with broad phishing and smishing attempts against a target using organization-specific crafted domains, such as the domains listed in Table 3.",
+      "detection_hint": "Monitor for unusual inbound email activity with attachments or embedded URLs that lead to new process execution or suspicious document behavior.",
+      "faithfulness": {
+        "verdict": "yes",
+        "reason": "The source text explicitly states that the intrusions began with \"broad phishing and smishing attempts against a target,\" which directly aligns with the T1566 definition of adversaries sending phishing messages to gain access to victim systems."
+      },
+      "candidate_ids": [
+        "T1584.001",
+        "T1590.001",
+        "T1566",
+        "T1608.006",
+        "T1583.006"
+      ],
+      "accepted_in_top5": true,
+      "context_precision": {
+        "relevant_ids": [
+          "T1566"
+        ],
+        "dropped_ids": [],
+        "precision": 0.2,
+        "reason": "The behavior describes phishing and smishing attempts, which directly aligns with the definition of T1566 Phishing."
+      },
+      "mitigations": [
+        "M1017 User Training: Train users to identify social engineering techniques and phishing emails",
+        "M1021 Restrict Web-Based Content: Block or restrict access to suspicious file types and websites that can be used for phishing",
+        "M1054 Software Configuration: Enable anti-spoofing and email authentication mechanisms such as SPF and DKIM to filter messages based on validity checks of the sender domain",
+        "M1049 Antivirus/Antimalware: Use anti-virus to automatically quarantine suspicious files",
+        "M1031 Network Intrusion Prevention: Deploy network intrusion prevention systems to scan and remove malicious email attachments or links",
+        "M1047 Audit: Perform audits or scans of systems, permissions, insecure software, and insecure configurations to identify potential weaknesses"
+      ],
+      "answer_relevance": {
+        "verdict": "yes",
+        "reason": "The listed mitigations (user training, email authentication, content restriction, antivirus, network scanning, and auditing) and the detection hint (monitoring for suspicious inbound email activity) directly target the delivery and execution mechanisms of phishing."
+      }
+    },
+    {
+      "source": "cisa",
+      "ref": "scattered_spider",
+      "technique_id": "T1589.001",
+      "technique_name": "Credentials",
+      "evidence_quote": "In some instances, the threat actors purchase employee or contractor credentials on illicit marketplaces such as Russia Market.",
+      "context": "Scattered Spider threat actors currently use a variety of methods to gain initial access to a targeted organization’s network. In some instances, the threat actors purchase employee or contractor credentials on illicit marketplaces such as Russia Market. In other cases, the threat actors compromise third party services with access to several potential targeted organization’s networks. It is common for the threat actors to gather the personally identifiable information (PII) of users with elevated access to their network using online open-source information.",
+      "context_kind": "paragraph",
+      "retrieval_query": "In some instances, the threat actors purchase employee or contractor credentials on illicit marketplaces such as Russia Market.",
+      "detection_hint": null,
+      "faithfulness": {
+        "verdict": "yes",
+        "reason": "The source text explicitly states that the threat actors purchase employee or contractor credentials, which directly aligns with the definition of gathering credentials for targeting."
+      },
+      "candidate_ids": [
+        "T1597.002",
+        "T1589.001",
+        "T1588",
+        "T1681",
+        "T1583.008"
+      ],
+      "accepted_in_top5": true,
+      "context_precision": {
+        "relevant_ids": [
+          "T1589.001"
+        ],
+        "dropped_ids": [],
+        "precision": 0.2,
+        "reason": "The behavior describes purchasing employee or contractor credentials, which directly matches T1589.001 (Credentials), a sub-technique of Gather Intelligence for acquiring credentials for targeting."
+      },
+      "mitigations": [
+        "M1056 Pre-compromise: Focus on minimizing exposure by limiting credential reuse, enforcing strong password policies, and monitoring for credential-dumping tools"
+      ],
+      "answer_relevance": {
+        "verdict": "no",
+        "reason": "The mitigation M1056 is a generic pre-compromise control that does not specifically address the technique's core activity of gathering credentials from potential victims (e.g., via phishing or compromising sites), and no detection hint was provided."
+      }
+    }
+  ]
+}
