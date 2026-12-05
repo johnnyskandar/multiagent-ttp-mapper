@@ -1,4 +1,4 @@
-"""Vector RAG tools over the Chroma index built by rag/build_index.py (AGENTS.md section 7).
+"""Vector RAG tools over the Chroma index built by rag/build_index.py.
 
 Both tools never raise: on any problem they return {"error": "..."} so the agent can react.
 """

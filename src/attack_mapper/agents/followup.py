@@ -1,6 +1,6 @@
 """Follow-up agent node.
 
-OWNER: P2. Spec: AGENTS.md 8.4, prompt in prompts/followup.md, tools retrieve_techniques and
+Prompt in prompts/followup.md, tools retrieve_techniques and
 retrieve_mitigations (rag/retrievers.py) behind wrappers that record the IDs they return.
 Returns: {"followup_answer", "follow_up_question": None, "status", "messages"}, plus "error"
 when structured output fails. Status is ERROR on failure, else recomputed from the report.

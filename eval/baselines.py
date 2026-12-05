@@ -1,7 +1,5 @@
 """The three systems compared in eval/run_eval.py.
 
-OWNER: P4.
-
 B1  retrieval only: the top-1 technique from rag.retrievers.search_techniques. No LLM.
 B2  one LLM agent, no graph: get_llm() with the retrieve_techniques tool in one tool loop,
     then one structured answer. No Extractor, no Validator, no retrieval check on the IDs it

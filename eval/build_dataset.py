@@ -1,8 +1,8 @@
 """Build eval/data/labeled.jsonl from ATT&CK procedure examples (`uses` relationships).
 
-OWNER: P4. Uses rag/stix_loader.py only (the STIX bundle is not parsed again here).
+Uses rag/stix_loader.py only (the STIX bundle is not parsed again here).
 
-Row format (docs/report_notes.md, "Labeled eval data format"), one JSON object per line:
+Row format (docs/development_notes.md, "Labeled eval data format"), one JSON object per line:
     {"query": "<procedure sentence>", "gold_ids": ["T1566.001"], "split": "test",
      "row_id": "u00042", "source_names": ["APT29"]}
 `query` and `gold_ids` are what eval/recall_at_k.py and eval/planted_errors.py read; the other

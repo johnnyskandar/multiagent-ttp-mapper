@@ -1,6 +1,6 @@
 """Mapper agent node.
 
-OWNER: P2 (taken over from P1). Spec: AGENTS.md 6.2, 8.4, prompt in prompts/mapper.md,
+Prompt in prompts/mapper.md,
 tool retrieve_techniques (rag/retrievers.py) behind a Mapper wrapper that records which IDs
 were retrieved for which behavior.
 Returns: {"proposals", "messages"}, plus "error" when structured output fails.

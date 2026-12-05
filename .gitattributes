@@ -1,2 +1,0 @@
-# Git hooks run under sh, so they must keep LF line endings on Windows checkouts.
-scripts/hooks/* text eol=lf

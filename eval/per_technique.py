@@ -1,6 +1,6 @@
 """Per-technique recall from a saved eval/results/eval_*.json file (no model, no index).
 
-OWNER: P4. For the "worst techniques" table in the report.
+For the "worst techniques" table in the report.
 
 For every gold technique ID with at least --min-support rows, recall = rows where that ID was
 predicted / rows where it is gold (strict). The worst --top techniques per system are saved

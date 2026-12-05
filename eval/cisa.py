@@ -1,6 +1,6 @@
 """Load the demo inputs in data/cisa/ and data/demo/.
 
-OWNER: P4. Used by demo/run_demo.py and eval/run_eval.py.
+Used by demo/run_demo.py and eval/run_eval.py.
 
 Input files start with metadata lines that begin with "# " (source URL, advisory title).
 They are stripped here so only the report text goes to run_report(). The text itself is

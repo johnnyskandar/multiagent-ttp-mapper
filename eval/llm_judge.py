@@ -1,8 +1,6 @@
 """LLM-as-judge evaluation of results we already have (RAGAS-style), with a judge model that is
 not the system under test.
 
-OWNER: P2.
-
 Items: every accepted mapping in a merged eval file (results.b3.per_row[*].accepted) and every
 final report entry in a CISA results file (reports[*].final_report.entries).
 

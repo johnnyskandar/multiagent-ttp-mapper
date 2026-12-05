@@ -1,7 +1,5 @@
 """Merge sharded eval/run_eval.py result files into one result with combined metrics.
 
-OWNER: P4.
-
 Each shard is one `python -m eval.run_eval --offset N --rows M ...` run, usually on a different
 person's Groq key. This script joins the per-row records of each system (B1, B2, B3), drops rows
 that appear in more than one shard (same position in the split), and recomputes every metric

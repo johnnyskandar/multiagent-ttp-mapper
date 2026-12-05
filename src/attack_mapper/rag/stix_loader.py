@@ -3,8 +3,8 @@
 Shared by the index builder (rag/build_index.py), the offline ID index (tools/), and the
 evaluation dataset builder (eval/). Pure Python, no LLM, no network.
 
-Verified against ATT&CK Enterprise 20.1 (see docs/report_notes.md). Differences from the
-original AGENTS.md section 9.2 notes:
+Verified against ATT&CK Enterprise 20.1 (see docs/development_notes.md). Notes on the 20.1
+data model:
   - attack-pattern objects no longer carry `x_mitre_detection` (0 of 867 in 20.1). Detection
     text now lives in `x-mitre-detection-strategy` objects linked by `detects` relationships
     (strategy -> technique); each strategy lists `x_mitre_analytic_refs` pointing to
@@ -38,7 +38,7 @@ def load_bundle(path: Path | str | None = None) -> Bundle:
 
 
 def clean_stix_text(s: str) -> str:
-    """Remove citation markers, markdown links, inline tags and extra whitespace (9.4 step 2)."""
+    """Remove citation markers, markdown links, inline tags and extra whitespace."""
     if not s:
         return ""
     s = re.sub(r"\(Citation:[^)]*\)", "", s)        # citation markers
@@ -175,7 +175,7 @@ def iter_uses_relationships(bundle: Bundle) -> Iterator[dict]:
     """Yield every `uses` relationship that targets a technique (procedure examples).
 
     No filtering besides needing a technique target: eval/build_dataset.py applies the
-    9.4 step 5 filters. Fields: text (cleaned), technique_id, parent_id, source_name,
+    dataset filters. Fields: text (cleaned), technique_id, parent_id, source_name,
     source_type, technique_deprecated, source_deprecated.
     """
     by_id = _index_by_stix_id(bundle)
@@ -199,7 +199,7 @@ def iter_uses_relationships(bundle: Bundle) -> Iterator[dict]:
 
 
 def compute_counts(bundle: Bundle) -> dict[str, int]:
-    """Counts used for docs/report_notes.md and the data sanity tests."""
+    """Counts used for docs/development_notes.md and the data sanity tests."""
     techs = build_technique_records(bundle)
     active = [t for t in techs if not t["deprecated"]]
     mitigations = {

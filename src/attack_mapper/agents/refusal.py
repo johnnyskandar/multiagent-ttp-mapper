@@ -1,6 +1,4 @@
-"""Entry safety check and refusal node (AGENTS.md 11.2). Deterministic, no LLM.
-
-OWNER: P1. Replace the body, keep the signature and the returned keys.
+"""Entry safety check and refusal node. Deterministic, no LLM.
 
 is_attack_request flags intent, not topic: text that asks to PERFORM an offensive action.
 A sentence is flagged only when it is framed as a request ("how do I", "write", "give me") AND

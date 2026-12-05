@@ -1,6 +1,6 @@
 """Count real Groq API requests and keep a running ledger of them.
 
-OWNER: P4. Used by eval/run_eval.py and demo/run_demo.py.
+Used by eval/run_eval.py and demo/run_demo.py.
 
 `count_groq_calls()` wraps the Groq SDK's chat completion `create` method for the duration
 of a `with` block. Every HTTP request is counted, including backoff retries. Responses

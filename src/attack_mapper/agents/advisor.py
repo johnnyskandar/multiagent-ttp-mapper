@@ -1,6 +1,6 @@
 """Advisor agent node.
 
-OWNER: P2. Spec: AGENTS.md 6.2, 8.4, prompt in prompts/advisor.md, tool retrieve_mitigations
+Prompt in prompts/advisor.md, tool retrieve_mitigations
 (rag/retrievers.py) behind an Advisor wrapper that records which mitigation IDs were
 retrieved for which technique. Detection text and tactics come from a direct
 retrieve_techniques lookup filtered by exact ID.
