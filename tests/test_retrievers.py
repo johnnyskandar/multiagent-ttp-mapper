@@ -1,4 +1,4 @@
-"""Retrieval checks on the real Chroma index (AGENTS.md 9.4 step 8, leakage rule in 9.3).
+"""Retrieval checks on the real Chroma index (hand-picked queries and the leakage rule).
 
 Skipped when chroma_db/ or data/attack/ is missing. Runs offline once the embedding
 model is in the local Hugging Face cache (build_index downloads it).
@@ -45,9 +45,9 @@ def test_hand_picked_query_in_top5(retrievers, query, gold):
 
 @pytest.mark.xfail(
     strict=False,
-    reason="Spec example query without any email or phishing words: bge-small ranks Office "
+    reason="Short example query without any email or phishing words: bge-small ranks Office "
     "Template Macros (T1137.001) and Malicious File (T1204.002) first. Kept visible as a "
-    "known retrieval limitation, see docs/report_notes.md.",
+    "known retrieval limitation, see docs/development_notes.md.",
 )
 def test_spec_macro_query_returns_t1566_001(retrievers):
     assert "T1566.001" in _top_ids(retrievers, "Word document with malicious macro")

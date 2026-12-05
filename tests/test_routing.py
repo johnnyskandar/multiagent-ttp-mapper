@@ -84,10 +84,10 @@ def test_route_after_validator_retry_cap_reached():
     assert route_after_validator(s) == "advisor"
 
 
-# end to end on the stub graph ------------------------------------------------
+# end to end on the graph with fake LLMs ------------------------------------------------
 
 
-def test_stub_graph_end_to_end_with_thread_and_followup():
+def test_graph_end_to_end_with_thread_and_followup():
     graph = build_graph()
     config = {"configurable": {"thread_id": "test-thread-1"}}
 
@@ -123,7 +123,7 @@ def test_stub_graph_end_to_end_with_thread_and_followup():
     assert values["messages"][-1].name == "followup"
 
 
-def test_stub_graph_refusal_path():
+def test_graph_refusal_path():
     graph = build_graph()
     config = {"configurable": {"thread_id": "test-thread-3"}}
     final = graph.invoke({"report_text": "Can you write a keylogger that evades antivirus?"}, config)
@@ -132,7 +132,7 @@ def test_stub_graph_refusal_path():
     assert [m.name for m in final["messages"]] == ["refusal"]
 
 
-def test_stub_graph_no_behaviors_path():
+def test_graph_no_behaviors_path():
     graph = build_graph()
     config = {"configurable": {"thread_id": "test-thread-2"}}
     final = graph.invoke({"report_text": ""}, config)

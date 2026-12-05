@@ -1,6 +1,6 @@
 """Question node: answers a short security question that the Extractor found no behaviors in.
 
-OWNER: P1. Used in two places:
+Used in two places:
 - the graph, as the "question" node: route_after_extractor sends a run here instead of
   no_results only in app mode (config["configurable"]["mode"] == "auto"), when the Extractor
   found no behaviors without an error and the input is under QUESTION_MAX_CHARS characters;

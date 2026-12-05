@@ -1,9 +1,8 @@
 """LangGraph builder and routing functions. This file only imports and wires.
 
-Nodes live in agents/, one file per node. Owners replace node bodies there; nobody needs to
-edit this file to swap a placeholder for a real node.
+Nodes live in agents/, one file per node.
 
-Routing (AGENTS.md 8.3, plus the refusal branch announced as a contract change):
+Routing:
   route_entry            -> refusal | followup | extractor
   route_after_extractor  -> mapper | no_results | question (question only in app mode, "auto")
   route_after_validator  -> mapper (retry) | advisor

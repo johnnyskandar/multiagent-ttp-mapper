@@ -1,6 +1,6 @@
 """Mapping metrics: precision, recall, F1 (strict and parent level) and hallucinated-ID rate.
 
-OWNER: P4. Used by eval/run_eval.py and demo/run_demo.py. Pure Python, no model, no data files.
+Used by eval/run_eval.py and demo/run_demo.py. Pure Python, no model, no data files.
 
 Definitions, per row (one report or one sentence):
 - predicted and gold are sets of technique IDs, normalized to upper case, duplicates removed.

@@ -1,4 +1,4 @@
-"""Shared agent helpers (AGENTS.md 6.3, 8.2, 10.4, 11.3).
+"""Shared agent helpers: the tool loop, structured output and retry with backoff.
 
 Every agent runs in two steps:
 1. run_tool_agent: a bind_tools loop. We execute the tool calls ourselves so every

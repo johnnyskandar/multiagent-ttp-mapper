@@ -1,4 +1,4 @@
-"""Smoke test the Groq gpt-oss models for the two calls every agent makes (AGENTS.md 6.3).
+"""Smoke test the Groq gpt-oss models for the two calls every agent makes.
 
 (a) bind_tools: the model must call retrieve_techniques with a sensible query.
 (b) with_structured_output(MappingBatch): the output must parse.
@@ -255,7 +255,7 @@ def run_level(model, effort, hide, prompts, pace) -> tuple[list[Result], int, st
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--pace", type=float, default=3.0, help="seconds to sleep after every call")
-    ap.add_argument("--no-write", action="store_true", help="do not append results to docs/report_notes.md")
+    ap.add_argument("--no-write", action="store_true", help="do not append results to docs/development_notes.md")
     args = ap.parse_args()
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     disable_llm_cache()
@@ -309,7 +309,7 @@ def main() -> int:
             f"Total API calls made: {CallCounter.total}\n\n"
             f"Winner (cheapest model at >= {PASS_MARK}/20): {winner}\n"
         )
-        notes = config.PROJECT_ROOT / "docs" / "report_notes.md"
+        notes = config.PROJECT_ROOT / "docs" / "development_notes.md"
         with notes.open("a", encoding="utf-8") as fh:
             fh.write(section)
         print(f"Appended results to {notes}")

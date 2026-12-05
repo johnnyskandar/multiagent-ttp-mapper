@@ -1,7 +1,5 @@
 """One command for the whole evaluation: recall@k, B1, B2 and B3 on the labeled test split.
 
-OWNER: P4.
-
 Order: the free parts run first (recall@k and B1, no LLM), then B2 and B3, which call Groq.
 Before any Groq call the runner prints an estimate and asks for confirmation (skip with
 --yes). Real Groq requests are counted (eval/llm_budget.py); --max-calls stops the LLM part

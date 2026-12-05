@@ -1,4 +1,4 @@
-"""Build the Chroma vector index (AGENTS.md 9.3). Idempotent: both collections are rebuilt.
+"""Build the Chroma vector index. Idempotent: both collections are rebuilt.
 
     python -m attack_mapper.rag.build_index
 

@@ -1,7 +1,5 @@
 """Run the full graph (B3) on the CISA demo excerpts and score each against its truth file.
 
-OWNER: P4.
-
 Each data/cisa/<name>.txt goes through run.run_report() on a fresh thread. The predicted IDs
 (final_report.entries) are compared with <name>.truth.json, the IDs the advisory itself lists,
 with eval/metrics.py. Groq requests are counted and capped like eval/run_eval.py. Results and

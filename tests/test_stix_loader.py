@@ -1,4 +1,4 @@
-"""Data sanity checks on the real ATT&CK bundle (AGENTS.md 9.4 step 8).
+"""Data sanity checks on the real ATT&CK bundle.
 
 The data tests skip when data/attack/ has not been fetched. clean_stix_text unit tests always run.
 """

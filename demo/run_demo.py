@@ -1,7 +1,5 @@
 """Six demo scenarios for the video, all through run.run_report().
 
-OWNER: P4.
-
     python -m demo.run_demo                 # all six scenarios
     python -m demo.run_demo --scenario 1 4  # only some
     python -m demo.run_demo --report bianlian --no-messages --pause

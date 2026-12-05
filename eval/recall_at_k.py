@@ -1,9 +1,9 @@
 """Retrieval evaluation for the technique index: hit@k and recall@k, strict and parent-level.
 
-OWNER: P2. P4's run_eval.py calls recall_at_k(); the CLI runs it on eval/data/labeled.jsonl.
+eval/run_eval.py calls recall_at_k(); the CLI runs it on eval/data/labeled.jsonl.
 
 Input rows: {"query": str, "gold_ids": list[str]}, extra keys ignored (format in
-docs/report_notes.md, "Labeled eval data format").
+docs/development_notes.md, "Labeled eval data format").
 
 Per row, with top = the first k retrieved technique IDs:
 - hit@k: 1 if any gold ID is in top, else 0.

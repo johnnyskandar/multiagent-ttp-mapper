@@ -1,4 +1,4 @@
-"""A provider error on one planted-error case is recorded as that case's execution error (P4 test)."""
+"""A provider error on one planted-error case is recorded as that case's execution error."""
 
 from attack_mapper.state import Mapping
 from eval import planted_errors

@@ -1,6 +1,6 @@
 """Extractor agent node.
 
-OWNER: P2. Spec: AGENTS.md 6.2, 8.4, prompt in prompts/extractor.md, tool extract_iocs.
+Prompt in prompts/extractor.md, tool extract_iocs.
 Returns: {"behaviors", "iocs", "messages"}, plus "error" when structured output fails.
 
 Steps: tool loop with extract_iocs, then structured ExtractionResult, then a check that keeps

@@ -1,7 +1,6 @@
 """No-results node (deterministic, no LLM). Reached when the Extractor returns no behaviors,
 either because the report has none or because the Extractor failed and set state.error.
 
-OWNER: P1. Keep the signature and the returned keys.
 Returns: {"status", "messages"}
 """
 

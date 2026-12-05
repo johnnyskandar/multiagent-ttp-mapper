@@ -25,7 +25,7 @@ class InputError(ValueError):
 
 
 def prepare_report_text(text: str) -> str:
-    """Apply the 9.4 step 7 input rules. Returns the raw text, truncated if needed.
+    """Apply the input rules (UTF-8 text, minimum length, truncation). Returns the raw text, truncated if needed.
 
     The text is otherwise kept unmodified so verbatim evidence quotes still match.
     """
@@ -220,7 +220,7 @@ def run_report(
 ) -> AgentState:
     """Run a new report, or a follow-up question on an existing thread, and return the state.
 
-    New report: `text` is validated (9.4 step 7) and all per-run fields are reset.
+    New report: `text` is validated by prepare_report_text and all per-run fields are reset.
     Follow-up (`follow_up` given): `text` is ignored; the thread must already hold a
     final report from this process.
     force_bad_mapping is passed as config["configurable"]["force_bad_mapping"] for the Mapper.

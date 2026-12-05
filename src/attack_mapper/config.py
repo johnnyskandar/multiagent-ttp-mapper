@@ -33,7 +33,7 @@ LLM_MODEL: str = os.getenv("LLM_MODEL", "").strip()
 EMBEDDING_MODEL: str = (os.getenv("EMBEDDING_MODEL") or "BAAI/bge-small-en-v1.5").strip()
 EMBEDDING_DEVICE: str = (os.getenv("EMBEDDING_DEVICE") or "cpu").strip()
 # Instruction prepended to queries only (not documents), as recommended for bge models.
-# Improved hand-picked query ranks (6 of 7 at rank 1 or 2, vs 4 of 7 without); see docs/report_notes.md.
+# Improved hand-picked query ranks (6 of 7 at rank 1 or 2, vs 4 of 7 without); see docs/development_notes.md.
 EMBEDDING_QUERY_PROMPT: str = "Represent this sentence for searching relevant passages: "
 LLM_CACHE: bool = _env_bool("LLM_CACHE", True)
 # gpt-oss reasoning effort on Groq: low, medium or high. Chosen by scripts/smoke_test_models.py.
