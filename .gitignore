@@ -248,19 +248,9 @@ logs/
 .idea/
 .DS_Store
 
-# Local build spec for coding agents 
-AGENTS.md
-CLAUDE.md
-
 # Downloaded ATT&CK STIX data (fetched by scripts/fetch_attack_data.py)
 data/attack/
-
-# Personal Claude Code settings (shared settings live in .claude/settings.json)
-.claude/settings.local.json
 
 # Streamlit app chat list (app/store.py)
 app_data/
 
-# Local coding-agent tooling
-.agents/
-.claude/skills/
