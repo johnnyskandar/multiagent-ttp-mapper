@@ -39,6 +39,7 @@ The model can only choose IDs that retrieval returned, and code checks every ID,
 - Python 3.12 (3.11 or newer works)
 - A free Groq API key (https://console.groq.com/keys)
 - About 4 GB of disk for Python packages (PyTorch comes with sentence-transformers), 55 MB for the ATT&CK data, and about 100 MB for the vector index and embedding model
+- Time: the first `pip install -r requirements.txt` can take 20 minutes or more, mostly for PyTorch
 
 ## Setup
 
@@ -54,6 +55,10 @@ git config core.hooksPath scripts/hooks
 Copy-Item .env.example .env
 notepad .env        # set GROQ_API_KEY; never commit .env
 ```
+
+If `py` says no suitable runtime, use the version you have (3.11 or newer works), for example `py -3.11 -m venv .venv`. `py -0p` lists the installed versions.
+
+In `.env`, `GROQ_API_KEY` is the only value you must set. The rest of `.env.example` is already filled in.
 
 ### Linux / macOS
 
@@ -90,6 +95,8 @@ All variables and defaults are listed in `.env.example`.
 .venv\Scripts\python.exe -m eval.build_dataset                 # eval/data/labeled.jsonl (already committed)
 ```
 
+On Windows, git may then show `eval/data/labeled.jsonl` as modified because of line endings. The content is unchanged; do not commit it.
+
 ## Tests
 
 ```powershell
@@ -111,6 +118,8 @@ Data and index tests skip themselves when `data/attack/` or `chroma_db/` is miss
 
 These examples use black_basta with `--force-bad-mapping`: on the team's machines that run is in the local LLM cache (`llm_cache/`, gitignored) and replays without Groq calls. On a fresh clone the first run calls Groq, and later runs replay from the cache. A follow-up question makes a few live Groq calls the first time it is asked.
 
+On a fresh clone with the Groq free tier, the first run can pause for rate limits (`Transient LLM error ... retrying`). This is normal.
+
 Input is UTF-8 plain text, 50 to 20,000 characters. Follow-ups must run in the same command as their report, because the checkpointer (MemorySaver) lives in memory.
 
 ## Run the app
@@ -121,7 +130,7 @@ A chat-style Streamlit interface over the same graph (`app/`). After the setup a
 .venv\Scripts\python.exe -m streamlit run app/streamlit_app.py
 ```
 
-It opens at http://localhost:8501.
+It opens at http://localhost:8501. The first launch asks for an email address in the terminal: leave it blank and press Enter (or add `--server.headless true` to the command).
 
 - Paste a threat report into the chat box, or pick one in the sidebar under **Try a sample** (the `data/cisa/` excerpts and the `data/demo/` inputs).
 - Other messages are sorted by simple rules in `app/assistant.py`, never by the LLM:
