@@ -178,13 +178,13 @@ A catch requires the expected rejection reason. The false rejection rate counts 
 
 Drafts for the final report, written from the code, the notes above and real command output on 2026-12-01. Items in square brackets need a check or an update before submission.
 
-### 1. Overview and multi-agent motivation (P4 draft)
+### 1. Overview and multi-agent motivation
 
 Security analysts map threat reports to MITRE ATT&CK by hand: they find each attacker action in the text and look up the technique ID that describes it. This system automates that mapping. It takes a plain-text report and returns the ATT&CK techniques it contains, each with a verbatim evidence quote, a confidence, ATT&CK mitigations and a detection hint, plus the indicators of compromise in the text, and it answers follow-up questions about the result.
 
 Why several agents instead of one model call. Retrieval alone is not enough: the B1 baseline (top-1 vector search result, no LLM) finds the labeled technique first for only 33.7% of 2,794 test procedure sentences, but the right technique is among the top 10 candidates for 70.3% (`eval/results/eval_20261204-084257.json`). Choosing among candidates needs reasoning over the sentence. Reasoning alone is also risky: a single LLM agent (B2) can name technique IDs it never retrieved or that do not exist, and nothing checks its evidence. The multi-agent graph (B3) splits the work so each step can be checked. The Extractor keeps only verbatim attacker actions; the Mapper may choose only IDs retrieved for that sentence; the Validator rejects unknown or deprecated IDs and quotes not in the report before the model judges semantic fit, and sends rejected behaviors back to the Mapper; the Advisor rebuilds the report from validated mappings and keeps only mitigations retrieved for each technique.
 
-What the measurements show so far (section 10). On the five CISA excerpts, B3 output 5 techniques, 4 of them listed by the advisory (strict precision 0.800) and none invented (hallucinated-ID rate 0.000), but it found only 4 of 32 listed techniques (recall 0.125). The Validator caught 20 of 20 planted errors and also rejected 3 of 5 correct mappings, so the checks that keep precision high also cost recall. B2 and B3 could not be compared on the same test rows in this session because the Groq free tier daily token limit stopped both runs before the first row finished (`eval/results/eval_20261204-092024.json`, `eval/results/eval_20261204-092427.json`). [Rerun `python -m eval.run_eval --rows 8 --yes` when the quota resets and update this paragraph with the B1 vs B2 vs B3 comparison.]
+What the measurements show (section 10). On the same 20 test rows (`eval/results/merged_20261205-000146.json`), the single agent B2 has the highest recall and F1 (strict recall 0.700, F1 0.683), but 1 of its 21 predicted IDs is not an active ATT&CK technique (hallucinated-ID rate 0.048). The graph B3 has lower recall (0.450, F1 0.529, precision 0.643), but 0 hallucinated IDs (0 of 14) and evidence validity 1.000: every one of its 14 accepted mappings quotes text that occurs in the row. B1 (retrieval top-1) scores 0.350. The graph trades recall for output whose IDs are real and whose evidence can be checked. The Validator explains part of the lost recall: in the planted-error rerun it caught 20 of 20 planted errors but also rejected 1 of 4 correct mappings. With 20 rows these are rough estimates.
 
 ### 2. System architecture
 
@@ -320,7 +320,12 @@ Advisor: the role is a defensive security advisor who uses only retrieved mitiga
 
 Follow-up: the role is the same defensive advisor, answering in at most 4 sentences from the report, the earlier questions and answers, and retrieval only for facts the report lacks. It must never state an ID that is not in the report or a tool result from that answer, and it uses the earlier turns for references such as "that technique". The node removes any other ID from the answer and gives the model only the last 6 messages of history.
 
-### 10. Results and testing (P4 draft)
+Development decisions found by testing:
+
+- Refusal: manual testing found false positives (defensive questions refused) and gaps (offensive requests that passed). The refusal check now uses intent-based rules (a request framing plus offensive work or evasion, with defensive verbs exempt), and each case found is kept as a regression test.
+- Structured step: the evaluation found that `gpt-oss-20b` sometimes calls a tool in the JSON-only structured step, which Groq rejects with a 400 ("Tool choice is none, but model called a tool"); the generic retry made the model repeat it, and the black_basta CISA run ended as `error`. `structured_call` now detects this case and retries with a prompt that says no tools are available, allowing one extra attempt. After the fix, black_basta completed.
+
+### 10. Results and testing
 
 Every number here comes from a file in `eval/results/`, which also stores the command that produced it. Model `openai/gpt-oss-20b` on Groq, ATT&CK Enterprise 20.1, embeddings `BAAI/bge-small-en-v1.5`, LLM cache on.
 
@@ -331,12 +336,12 @@ Mapping quality (micro averages; strict = exact ID, parent = parent technique; h
 | System | Data | n | Precision (strict) | Recall (strict) | F1 (strict) | F1 (parent) | Hallucinated-ID rate | File |
 |---|---|---|---|---|---|---|---|---|
 | B1 retrieval top-1 | test split | 2,794 sentences | 0.337 | 0.335 | 0.336 | 0.423 | 0.000 | `eval_20261204-084257.json` |
-| B1 retrieval top-1 | first 8 test rows | 8 sentences | 0.250 | 0.250 | 0.250 | 0.250 | 0.000 | `eval_20261204-092024.json` |
-| B2 one LLM agent | first 8 test rows | 0 finished | not measured | | | | | `eval_20261204-092024.json`, `eval_20261204-092427.json` |
-| B3 full graph | first 8 test rows | 0 finished | not measured | | | | | same |
-| B3 full graph | CISA excerpts | 5 reports, 32 truth IDs | 0.800 | 0.125 | 0.216 | 0.229 | 0.000 (0 of 5) | `cisa_20261204-090503.json` |
+| B1 retrieval top-1 | test rows 0 to 19 | 20 sentences | 0.350 | 0.350 | 0.350 | 0.400 | 0.000 (0 of 20) | `merged_20261205-000146.json` |
+| B2 one LLM agent | test rows 0 to 19 | 20 sentences | 0.667 | 0.700 | 0.683 | 0.780 | 0.048 (1 of 21) | `merged_20261205-000146.json` |
+| B3 full graph | test rows 0 to 19 | 20 sentences | 0.643 | 0.450 | 0.529 | 0.647 | 0.000 (0 of 14) | `merged_20261205-000146.json` |
+| B3 full graph | CISA excerpts | 5 reports, 32 truth IDs | 0.600 | 0.188 | 0.286 | 0.300 | 0.000 (0 of 10) | `cisa_20261205-011547.json` |
 
-B2 and B3 on the test rows: both runs stopped with `RateLimitWaitTooLong` (Groq asked for a 153 to 460 s wait, above the 60 s cap), which the client reports as the likely daily token limit. B3 spent 17 requests on the first row before the stop; no row finished, so no B2 or B3 test-split number exists. B1 numbers on the same rows are kept for the later comparison.
+The 20 test rows were run in four shards of 5 rows (`--offset 0, 5, 10, 15`) and merged with `eval.merge_results`: rows 0 to 19, no gaps, no duplicates, 284 Groq requests across the shards. For B3 the Validator checks are measured too: hallucinated IDs before the Validator 0 of 24 Mapper proposals, after the Validator 0 of 14 accepted mappings, and evidence validity 14 of 14 (1.000). B2 has no Validator; its hallucinated-ID rate before any check is 1 of 21 (0.048).
 
 Retrieval (recall@k, `search_techniques`, 2,794 test sentences, 0 search errors, `eval_20261204-084257.json`):
 
@@ -346,7 +351,7 @@ Retrieval (recall@k, `search_techniques`, 2,794 test sentences, 0 search errors,
 | 5 | 0.606 | 0.642 | 0.605 | 0.641 |
 | 10 | 0.703 | 0.733 | 0.702 | 0.732 |
 
-Validator on planted errors (P3's `eval/planted_errors.py`, `python -m eval.planted_errors --limit 5 --seed 0`, 5 test rows, 25 cases, 39 Groq requests, 0 execution errors, `planted_errors_20261204-091214-260573.json`):
+Validator on planted errors (P3's `eval/planted_errors.py`, `python -m eval.planted_errors --limit 5 --seed 0`, 5 test rows, 25 cases, rerun `planted_errors_20261205-005944-653048.json`):
 
 | Planted error | Caught |
 |---|---|
@@ -355,9 +360,9 @@ Validator on planted errors (P3's `eval/planted_errors.py`, `python -m eval.plan
 | quote_not_found | 5 / 5 |
 | semantic_mismatch (heuristic negatives: different parent, disjoint tactics) | 5 / 5 |
 | Overall catch rate | 20 / 20 = 1.00 |
-| False rejection rate on the 5 clean controls | 3 / 5 = 0.60 |
+| False rejection rate on the clean controls | 1 / 4 = 0.25 |
 
-The first three reasons are decided by deterministic code, so 5 of 5 is expected; the semantic negatives are heuristic and easy (disjoint tactics). The false rejection rate is the main finding: on 3 of 5 correct mappings the model judged a semantic mismatch, which matches the low recall on the CISA excerpts. With only 5 clean controls this rate is a rough estimate.
+One of the 5 clean controls (row 1, T1485) was lost to a Groq 400 in the Validator's tool loop (the model's tool call arguments could not be parsed as JSON), so it counts as an execution error and is excluded; 4 clean controls were evaluated. The first three reasons are decided by deterministic code, so 5 of 5 is expected; the semantic negatives are heuristic and easy (disjoint tactics). The earlier run with the same command (`planted_errors_20261204-091214-260573.json`) also caught 20 of 20 but rejected 3 of 5 correct mappings (0.60). With 4 or 5 clean controls, the false rejection rate is a rough estimate either way.
 
 Worst techniques for B1 (strict recall per gold technique with at least 10 test rows; 83 techniques qualify; `per_technique_20261204-090607.json`):
 
@@ -369,36 +374,63 @@ Worst techniques for B1 (strict recall per gold technique with at least 10 test 
 | T1480 | Execution Guardrails | 0.000 | 0 / 12 |
 | T1553.002 | Code Signing | 0.000 | 0 / 12 |
 
-Per CISA excerpt (B3, `cisa_20261204-090503.json`):
+Per CISA excerpt (B3, `cisa_20261205-011547.json`, after the structured-step fix; 11 Groq requests, the rest replayed from the cache):
 
 | Excerpt | Behaviors | Truth IDs | Mapped | Strict F1 | Status |
 |---|---|---|---|---|---|
 | akira (AA24-109A) | 6 | 7 | T1136.002 | 0.25 | complete_with_unmapped |
-| bianlian (AA23-136A) | 4 | 9 | T1021.001, T1190 | 0.18 | complete_with_unmapped |
-| black_basta (AA24-131A) | 7 | 5 | T1190 | 0.33 | complete_with_unmapped |
-| blacksuit (AA23-061A) | 9 | 7 | T1105 | 0.25 | complete_with_unmapped |
-| scattered_spider (AA23-320A) | 4 | 4 | none | 0.00 | error: the model called a tool inside the Mapper's structured-output step twice (Groq `400 tool_use_failed`) |
+| bianlian (AA23-136A) | 4 | 9 | T1021.001, T1190, T1219 | 0.33 | complete_with_unmapped |
+| black_basta (AA24-131A) | 7 | 5 | T1078, T1210 | 0.29 | complete_with_unmapped |
+| blacksuit (AA23-061A) | 9 | 7 | T1102.002, T1105 | 0.22 | complete_with_unmapped |
+| scattered_spider (AA23-320A) | 5 | 4 | T1566, T1589.001 | 0.33 | complete_with_unmapped |
 
-Example (black_basta). The advisory lists T1566, T1190, T1078, T1566.004 and T1204 for the three excerpted paragraphs. The system extracted 7 behaviors and mapped one: T1190 Exploit Public-Facing Application (initial-access), evidence "Black Basta affiliates began exploiting ConnectWise vulnerability CVE-2024-1709.", confidence 0.7, with mitigations retrieved for T1190 (for example "M1051 Update Software: Apply patch management for externally exposed applications to remediate known vulnerabilities.") and the detection hint "Monitor for abnormal request patterns to public endpoints, elevated 4xx/5xx responses, or unusual HTTP methods/paths that may indicate crafted exploit traffic." The other 6 behaviors (spearphishing, valid credentials, the phone social engineering campaign and the remote access tool download) ended unmapped. The mapping it gave is correct; the misses are recall.
+Micro over the 5 excerpts: strict precision 0.600, recall 0.188, F1 0.286; parent F1 0.300. Before and after the fix: in the run just before it (`cisa_20261205-005628.json`), black_basta ended as `error` (the Validator's structured step failed twice) with micro strict F1 0.250; after it, black_basta completes and micro strict F1 is 0.286.
 
-Testing. `python -m pytest -q`: 266 passed, 1 xfailed (the known macro retrieval query), 7 live tests deselected (marked `llm`), offline with fake LLMs. The live `-m llm` tests were not run in this session. The full demo ran against Groq (`demo/demo_output.txt`).
+Example (black_basta, `cisa_20261205-011547.json`). The advisory lists T1566, T1190, T1078, T1566.004 and T1204. The system extracted 7 behaviors, needed one Validator retry, and mapped two:
 
-Cost in this session: 276 Groq requests in total (demo 138, CISA 76, planted errors 39, test-split runs 21, plus 2 in a crashed planted-error attempt), from the local ledger `eval/runs/groq_calls.jsonl`. After pacing was added, no request hit the per-minute limit.
+- T1078 Valid Accounts, evidence "affiliates have been observed abusing valid credentials.", confidence 0.9, with 8 retrieved mitigations (for example "M1036 Account Use Policies: Use conditional access policies to block logins from non-compliant devices or from outside defined organization IP ranges.") and a detection hint on anomalous logon patterns. T1078 is in the gold list: a correct mapping.
+- T1210 Exploitation of Remote Services (lateral-movement), evidence "Black Basta affiliates began exploiting ConnectWise vulnerability CVE-2024-1709.", confidence 0.9. T1210 is not in the gold list; the gold list includes T1190 Exploit Public-Facing Application, which the system did not predict.
 
-### 12. Team contributions (P4 draft)
+The other 5 behaviors ended unmapped: spearphishing for initial access, the use of Qakbot, the spam email campaign, the phone call posing as technical support, and the request to download a remote access tool such as AnyDesk or Quick Assist. Against the 5 gold IDs this gives 1 true positive, 1 false positive and 4 misses (strict precision 0.50, recall 0.20, F1 0.29); the gold IDs T1566, T1566.004, T1204 and T1190 were not predicted.
 
-From `git log` on `main` (2026-12-04) and the ownership column of `docs/interfaces.md`. [The team should confirm which member is P1 and which is P2: the P1-owned foundation and some P2-owned files (RAG, first Mapper version) were committed by the same author, so the mapping of names to P1 and P2 is not stated here.]
+LLM judge (`eval/llm_judge.py`, `judge_20261205-032009.json`). A different model, `qwen/qwen3.8-27b` on Groq with function-calling structured output, judged every accepted mapping of the 20-row B3 run (14) and every CISA report entry (10), 59 Groq requests. Faithfulness: is the mapping supported by the source text and the technique definition. Context precision: retrieval is re-run with `search_techniques(query, k=5)` and the judge lists which of the 5 candidates are relevant (precision = relevant / 5). Accepted ID in top 5: checked without the LLM. Answer relevance (CISA only): do the mitigations and the detection hint address the technique.
 
-Commits by author (as recorded by git; squash-merged PRs count as one commit each):
-
-| Author | Commits | Dates | Areas (from the commit subjects) |
+| Measure | Eval rows (14) | CISA entries (10) | Overall (24) |
 |---|---|---|---|
-| johnnyskandar | 5 | 2026-11-18 to 11-30 | project skeleton, repo tooling, ATT&CK data pipeline, RAG index, agent helpers, model selection, spec deviations |
-| Charbel Jello | 8 | 2026-12-01 | Extractor and IOC tool, Mapper, Advisor, Follow-up, error paths, backoff, recall@k, report drafts for sections 2 to 11 |
-| Omar (P3) | 4 | 2026-12-03 | offline ATT&CK verification tools, Validator, planted-error evaluation, report sections and interfaces |
-| Mouaz Amoud (P4) | 11 merged PRs (#1 to #11) | 2026-12-04 | CISA demo data, metrics, labeled dataset, baselines and evaluation runner, demo, Groq call pacing, CISA runner, per-technique analysis, results, documentation |
+| Faithfulness (yes-rate) | 0.929 (13 of 14) | 0.900 (9 of 10) | 0.917 (22 of 24) |
+| Context precision (mean relevant / 5) | 0.171 | 0.200 | 0.183 |
+| Accepted ID in top 5 | 0.714 (10 of 14) | 0.800 (8 of 10) | 0.750 (18 of 24) |
+| Answer relevance (yes-rate) | n/a | 0.900 (9 of 10) | n/a |
 
-Ownership in `docs/interfaces.md`: P1 23 rows (config, LLM factory, state, graph, run, CLI, shared agent helpers, refusal, no_results), P2 16 rows (Extractor, Mapper, Advisor, Follow-up, STIX loader, index, retrievers, IOC tool, recall@k), P3 5 rows (ATT&CK index, ID validation, quote check, Validator, planted errors), P4 7 rows (dataset, metrics, baselines, evaluation runner, call budget, demo inputs, demo).
+Context precision is capped near 0.2 because a behavior usually has one fitting technique among the 5 candidates, so one relevant candidate already gives 0.2; the measure mainly shows that 4 of 5 retrieved candidates are noise. A manual spot-check of 5 verdicts (both faithfulness "no" items, the first eval item and 2 random "yes" items) found every reason grounded in the source text and the definition the judge was given.
+
+Testing. `python -m pytest -q`: 455 passed, 1 xfailed (the known macro retrieval query), 7 live tests deselected (marked `llm`), 1 warning, offline with fake LLMs. The full demo ran against Groq (`demo/demo_output.txt`).
+
+Limitations:
+
+- The Validator over-rejects correct mappings (1 of 4 clean controls in the planted-error rerun, 3 of 5 in the earlier run), which costs recall.
+- The Mapper keeps one technique per behavior, which caps recall when one sentence shows two techniques.
+- Short or vague sentences retrieve badly: B1 finds the labeled technique first for 33.7% of test sentences.
+- `gpt-oss-20b` occasionally emits malformed tool calls (missing or unparseable arguments, or a tool call in the JSON-only step), which Groq rejects with a 400; the structured-step case is now retried, but a tool-loop 400 still loses that behavior or case.
+- 20 test rows is a small sample for the B1, B2 and B3 comparison.
+- The LLM judge saw technique definitions cut at 500 characters, and one judge model has its own biases.
+
+Groq requests: [total from all members' eval/runs/groq_calls.jsonl]
+
+### 12. Team contributions
+
+From `git shortlog -sn main` and `git log` on `main` (2026-12-05) and the ownership column of `docs/interfaces.md`. Roles: P1 Johnny Eskandar, P2 Charbel Jello, P3 Omar Chahoud, P4 Mouaz Amoud.
+
+Commits by author (git author name as recorded; squash-merged PRs count as one commit each):
+
+| Member (git author) | Commits | Dates | Areas (from the commit subjects) |
+|---|---|---|---|
+| P1 Johnny Eskandar (johnnyskandar) | 37 | 2026-11-18 to 12-04 | project skeleton, repo tooling and dependencies, ATT&CK data pipeline, RAG index, agent helpers, model selection, spec deviations; error paths, refusal intent rules, Validator no-verdict fix, LLM cache keys; Streamlit chat app and question node; eval offset, Validator metrics and shard merge, demo options; README, report notes and video script |
+| P2 Charbel Jello | 13 | 2026-12-01 to 12-05 | Extractor and IOC tool, Mapper, Advisor, Follow-up, error paths, backoff, recall@k, report drafts for sections 2 to 11, structured-step tool-call fix, full 20-row evaluation (shards and merge), CISA and planted-error reruns, LLM-judge evaluation, fresh-clone README test |
+| P3 Omar Chahoud (Omar) | 4 | 2026-12-03 | offline ATT&CK verification tools, Validator, planted-error evaluation, report sections and interfaces |
+| P4 Mouaz Amoud | 11 (merged PRs #1 to #11) | 2026-12-04 | CISA demo data, metrics, labeled dataset, baselines and evaluation runner, demo, Groq call pacing, CISA runner, per-technique analysis, results, documentation |
+
+Ownership in `docs/interfaces.md` (59 module rows): P1 26 rows (config, LLM factory and provider-error helpers, state, graph and routers, Question node, run, CLI, message printer, shared agent helpers, refusal, no_results), P2 17 rows (Extractor, Mapper (taken over from P1), Advisor, Follow-up, STIX loader, index build, retrievers, ATT&CK data fetch, IOC tool, recall@k, LLM judge), P3 5 rows (ATT&CK index, ID validation, quote check, Validator, planted errors), P4 10 rows (dataset, metrics, baselines, evaluation runner, CISA runner, shard merge, per-technique analysis, call budget, CISA inputs, demo), and 1 row (the prompt files) owned by each agent's owner.
 
 P4 (Mouaz Amoud): five CISA demo excerpts with truth files (`data/cisa/`), demo inputs (`data/demo/`), `eval/build_dataset.py`, `eval/metrics.py`, `eval/baselines.py`, `eval/run_eval.py`, `eval/run_cisa.py`, `eval/per_technique.py`, `eval/llm_budget.py` (Groq request counting and pacing), `eval/cisa.py`, `demo/run_demo.py`, their offline tests, all evaluation runs in `eval/results/`, `docs/rubric_map.md`, `docs/video_script.md`, `README.md`, and sections 1, 10 and 12.
 
@@ -421,6 +453,8 @@ python -m attack_mapper.cli --report <report.txt> --stream --print-messages
 ```
 
 `fetch_attack_data.py` downloads ATT&CK Enterprise 20.1 (55.3 MB) and `build_index` builds `chroma_db/` (807 s on one development laptop, CPU only). After the first build, `HF_HUB_OFFLINE=1` in `.env` keeps the embedding model from contacting the Hugging Face Hub. The offline test suite needs no API key; tests marked `llm` call Groq and run with `python -m pytest -m llm`.
+
+Fresh-clone check (2026-12-05): a new clone set up by following only `README.md` installed, fetched the data, built the index, rebuilt `eval/data/labeled.jsonl` byte-for-byte identical to the committed file (same size and git hash; git on Windows only reports a line-ending difference), passed the offline tests and ran the first CLI demo against Groq. If Python 3.12 is not installed, `py -3.11 -m venv .venv` works (3.11 or newer).
 
 Models and cost: the chat model is `openai/gpt-oss-20b` on Groq with reasoning effort `low` and structured output in strict JSON schema mode, chosen by `scripts/smoke_test_models.py` (42 API calls). Development used Groq's free tier, whose limit of 8,000 tokens per minute shaped several decisions: trimmed tool output, a response cache in `llm_cache/` (`LLM_CACHE=1`), and retries that honor Groq's Retry-After header (`LLM_BACKOFF_ATTEMPTS`, `LLM_BACKOFF_MAX_WAIT`). Embeddings run locally with `BAAI/bge-small-en-v1.5`, so retrieval has no API cost. No paid API was used: Groq's free tier for chat and local bge-small embeddings, so the total cost was $0.
 
