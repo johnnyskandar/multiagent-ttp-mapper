@@ -166,17 +166,16 @@ A catch requires the expected rejection reason. The false rejection rate counts 
 | 2026-12-04 | Validator: a proposal that passed the deterministic checks but got no semantic verdict from the model is rejected on its own, as `semantic_mismatch` with detail "no semantic verdict returned". Earlier accepted mappings and the other verdicts of the pass stand, and the retry loop runs as for any rejection. Before, it set `state.error` and dropped the whole pass: a live black_basta run ended with `error` and 0 techniques because the model skipped one behavior. Consequence: the Mapper does not propose the same ID for that behavior again, as with any `semantic_mismatch`. Replaces "An omitted semantic verdict stops acceptance" (2026-12-03). | `tests/test_validator.py::test_missing_semantic_verdict_fails_closed`, `test_partial_verdicts_keep_earlier_and_other_decisions` |
 | 2026-12-04 | Groq requests are counted by wrapping the SDK's `create` method in eval and demo code (cache hits are free and not counted) and paced to stay under 7,000 tokens per minute. Without pacing, a demo run made 112 requests of which 60 were 429 rate-limit retries. | `eval/llm_budget.py`, `eval/runs/groq_calls.jsonl` (local ledger) |
 | 2026-12-05 | `structured_call`: when Groq rejects the structured step with a 400 because the model called a tool ("Tool choice is none, but model called a tool", `tool_use_failed`), the retry prompt now says that no tools are available, that all tool results are already in the transcript, and to reply only with the JSON object for the schema, and one extra attempt (3 in all) is allowed while that keeps happening. Before, the generic "failed validation" retry made the model repeat the tool call: in `run_cisa` on 2026-12-05 the Validator failed twice this way and black_basta ended as `error`. Other failures still stop after 2 attempts. | `tests/test_common.py` (tool-call rejection tests) |
-| 2026-12-05 | LLM-as-judge evaluation (`eval/llm_judge.py`) uses a different model from the system under test: `llama-3.3-70b-versatile` on Groq by default (`JUDGE_MODEL` or `--judge-model`), falling back to `openai/gpt-oss-120b` if it is unavailable, and recording which judge ran. The system under test is `openai/gpt-oss-20b`; grading with the same model invites self-agreement. Llama uses function-calling structured output; the gpt-oss fallback uses strict JSON schema. | `tests/test_llm_judge.py` |
+| 2026-12-05 | LLM-as-judge evaluation (`eval/llm_judge.py`) uses a different model from the system under test: `llama-3.3-70b-versatile` on Groq by default (`JUDGE_MODEL` or `--judge-model`), falling back to `openai/gpt-oss-120b` if it is unavailable, and recording which judge ran. The system under test is `openai/gpt-oss-20b`; grading with the same model invites self-agreement. Llama uses function-calling structured output; the gpt-oss fallback uses strict JSON schema. The reported run (`judge_20261205-032009.json`) used `qwen/qwen3.8-27b` (a Groq preview model), chosen with `--judge-model`, with function-calling structured output; `llama-3.3-70b-versatile` stays the code default. | `tests/test_llm_judge.py`, `eval/results/judge_20261205-032009.json` |
 | 2026-12-05 | Judge questions per item (14 accepted eval mappings, 10 CISA report entries), each a yes or no with a one-sentence reason. **Faithfulness**: is the mapping supported by the source text (the eval row, or the CISA paragraph containing the quote) and the technique definition, with no outside knowledge. **Context precision**: retrieval is re-run with `search_techniques(query, k=5)` and the judge lists which of the 5 candidate IDs are relevant (precision = relevant / 5; IDs outside the 5 are dropped and recorded); the no-LLM check "accepted ID in top 5" is reported too. **Answer relevance** (CISA only): do the mitigations and detection hint address the technique. Limits: one judge model with its own biases; yes or no is coarse; faithfulness sees only the given text; context precision judges a fresh top 5, not the Mapper's exact tool results; answer relevance checks topical fit, not whether a mitigation is correct or complete. | `tests/test_llm_judge.py` |
 
 ## Open issues
 
 - Advisor's detection and tactics lookup uses a semantic search on `"<id> <name>"` filtered by exact ID. It should switch to the P3 offline ID index in `tools/attack_index.py` once that exists, so a technique that does not rank in the top 10 still gets its detection text.
-- CLI and provider setup (P1): with the model configured and no Groq API key, the CLI exits with a `ConfigError` traceback from the Extractor before the Validator runs. Set the provider credentials before running the live command.
 
 ## Report drafts
 
-Drafts for the final report, written from the code, the notes above and real command output on 2026-12-01. Items in square brackets need a check or an update before submission.
+Drafts for the final report, written from the code, the notes above and real command output, last updated 2026-12-05. Every number in section 10 was checked against the result file it cites.
 
 ### 1. Overview and multi-agent motivation
 
@@ -279,7 +278,7 @@ Leakage rule: ATT&CK procedure example (`uses`) sentences are the evaluation que
 | `FinalReport` | Carries report entries, unmapped behaviors, IOCs, and a summary. The Advisor assembles published entries from accepted mappings and checks mitigation IDs against retrieved results. |
 | `FollowupAnswer` | Carries a short answer and the technique IDs it cites. The Follow-up node verifies citations against the report and tool results. |
 
-When a node needs a model, `run_tool_agent` binds its tools and records each model request and tool response. The node includes a transcript with its instructions to `structured_call`, which requests the node's Pydantic schema. With the project's default strict JSON schema mode, the helper retries a failed structured response once with the validation error appended. A second failure raises `StructuredOutputError`. Nodes catch this error and return an `error` update. Provider backoff is handled separately by the shared invocation helper.
+When a node needs a model, `run_tool_agent` binds its tools and records each model request and tool response. The node includes a transcript with its instructions to `structured_call`, which requests the node's Pydantic schema. With the project's default strict JSON schema mode, the helper retries a failed structured response once with the validation error appended. A second failure raises `StructuredOutputError`. One exception: when the provider rejects the step because the model called a tool, the retry says that no tools are available, and a third attempt is allowed while that keeps happening. Nodes catch this error and return an `error` update. Provider backoff is handled separately by the shared invocation helper.
 
 ### 7. Conditional routing
 
@@ -343,6 +342,10 @@ Mapping quality (micro averages; strict = exact ID, parent = parent technique; h
 
 The 20 test rows were run in four shards of 5 rows (`--offset 0, 5, 10, 15`) and merged with `eval.merge_results`: rows 0 to 19, no gaps, no duplicates, 284 Groq requests across the shards. For B3 the Validator checks are measured too: hallucinated IDs before the Validator 0 of 24 Mapper proposals, after the Validator 0 of 14 accepted mappings, and evidence validity 14 of 14 (1.000). B2 has no Validator; its hallucinated-ID rate before any check is 1 of 21 (0.048).
 
+B2 versus B3. On these 20 rows B2 scored higher F1 (0.683 vs 0.529) and higher precision (0.667 vs 0.643). B3's advantage is checkable output, not F1: 0 invalid IDs before and after the Validator, 14 of 14 evidence quotes found in the text, and mitigations only for validated techniques. On 20 rows the F1 gap is a few sentences, so it is not conclusive.
+
+The merged 20-row run and the planted-error rerun were made before the structured-step fix (`d728492`, 2026-12-05 01:11). That fix changes only runs where Groq rejects the structured step because the model called a tool; the errors recorded in both files (B3 row 17, planted-error clean control row 1) are 400s in the tool loop, which the fix does not touch.
+
 Retrieval (recall@k, `search_techniques`, 2,794 test sentences, 0 search errors, `eval_20261204-084257.json`):
 
 | k | hit@k strict | hit@k parent | recall@k strict | recall@k parent |
@@ -362,7 +365,7 @@ Validator on planted errors (P3's `eval/planted_errors.py`, `python -m eval.plan
 | Overall catch rate | 20 / 20 = 1.00 |
 | False rejection rate on the clean controls | 1 / 4 = 0.25 |
 
-One of the 5 clean controls (row 1, T1485) was lost to a Groq 400 in the Validator's tool loop (the model's tool call arguments could not be parsed as JSON), so it counts as an execution error and is excluded; 4 clean controls were evaluated. The first three reasons are decided by deterministic code, so 5 of 5 is expected; the semantic negatives are heuristic and easy (disjoint tactics). The earlier run with the same command (`planted_errors_20261204-091214-260573.json`) also caught 20 of 20 but rejected 3 of 5 correct mappings (0.60). With 4 or 5 clean controls, the false rejection rate is a rough estimate either way.
+One of the 5 clean controls (row 1, T1485) was lost to a Groq 400 in the Validator's tool loop (the model's tool call arguments could not be parsed as JSON), so it counts as an execution error and is excluded; 4 clean controls were evaluated. The first three reasons are decided by deterministic code, so 5 of 5 is expected; the semantic negatives are heuristic and easy (disjoint tactics). The earlier run with the same command (`archive/planted_errors_20261204-091214-260573.json`) also caught 20 of 20 but rejected 3 of 5 correct mappings (0.60). With 4 or 5 clean controls, the false rejection rate is a rough estimate either way.
 
 Worst techniques for B1 (strict recall per gold technique with at least 10 test rows; 83 techniques qualify; `per_technique_20261204-090607.json`):
 
@@ -384,7 +387,7 @@ Per CISA excerpt (B3, `cisa_20261205-011547.json`, after the structured-step fix
 | blacksuit (AA23-061A) | 9 | 7 | T1102.002, T1105 | 0.22 | complete_with_unmapped |
 | scattered_spider (AA23-320A) | 5 | 4 | T1566, T1589.001 | 0.33 | complete_with_unmapped |
 
-Micro over the 5 excerpts: strict precision 0.600, recall 0.188, F1 0.286; parent F1 0.300. Before and after the fix: in the run just before it (`cisa_20261205-005628.json`), black_basta ended as `error` (the Validator's structured step failed twice) with micro strict F1 0.250; after it, black_basta completes and micro strict F1 is 0.286.
+Micro over the 5 excerpts: strict precision 0.600, recall 0.188, F1 0.286; parent F1 0.300. Before and after the fix: in the run just before it (`archive/cisa_20261205-005628.json`), black_basta ended as `error` (the Validator's structured step failed twice) with micro strict F1 0.250; after it, black_basta completes and micro strict F1 is 0.286.
 
 Example (black_basta, `cisa_20261205-011547.json`). The advisory lists T1566, T1190, T1078, T1566.004 and T1204. The system extracted 7 behaviors, needed one Validator retry, and mapped two:
 
@@ -404,7 +407,7 @@ LLM judge (`eval/llm_judge.py`, `judge_20261205-032009.json`). A different model
 
 Context precision is capped near 0.2 because a behavior usually has one fitting technique among the 5 candidates, so one relevant candidate already gives 0.2; the measure mainly shows that 4 of 5 retrieved candidates are noise. A manual spot-check of 5 verdicts (both faithfulness "no" items, the first eval item and 2 random "yes" items) found every reason grounded in the source text and the definition the judge was given.
 
-Testing. `python -m pytest -q`: 455 passed, 1 xfailed (the known macro retrieval query), 7 live tests deselected (marked `llm`), 1 warning, offline with fake LLMs. The full demo ran against Groq (`demo/demo_output.txt`).
+Testing. `python -m pytest -q`: 455 passed, 1 xfailed (the known macro retrieval query), 7 live tests deselected (marked `llm`), 1 warning, offline with fake LLMs. The six demo scenarios run with `python -m demo.run_demo --force-bad-mapping`.
 
 Limitations:
 
@@ -415,26 +418,7 @@ Limitations:
 - 20 test rows is a small sample for the B1, B2 and B3 comparison.
 - The LLM judge saw technique definitions cut at 500 characters, and one judge model has its own biases.
 
-Groq requests: [total from all members' eval/runs/groq_calls.jsonl]
-
-### 12. Team contributions
-
-From `git shortlog -sn main` and `git log` on `main` (2026-12-05) and the ownership column of `docs/interfaces.md`. Roles: P1 Johnny Eskandar, P2 Charbel Jello, P3 Omar Chahoud, P4 Mouaz Amoud.
-
-Commits by author (git author name as recorded; squash-merged PRs count as one commit each):
-
-| Member (git author) | Commits | Dates | Areas (from the commit subjects) |
-|---|---|---|---|
-| P1 Johnny Eskandar (johnnyskandar) | 37 | 2026-11-18 to 12-04 | project skeleton, repo tooling and dependencies, ATT&CK data pipeline, RAG index, agent helpers, model selection, spec deviations; error paths, refusal intent rules, Validator no-verdict fix, LLM cache keys; Streamlit chat app and question node; eval offset, Validator metrics and shard merge, demo options; README, report notes and video script |
-| P2 Charbel Jello | 13 | 2026-12-01 to 12-05 | Extractor and IOC tool, Mapper, Advisor, Follow-up, error paths, backoff, recall@k, report drafts for sections 2 to 11, structured-step tool-call fix, full 20-row evaluation (shards and merge), CISA and planted-error reruns, LLM-judge evaluation, fresh-clone README test |
-| P3 Omar Chahoud (Omar) | 4 | 2026-12-03 | offline ATT&CK verification tools, Validator, planted-error evaluation, report sections and interfaces |
-| P4 Mouaz Amoud | 11 (merged PRs #1 to #11) | 2026-12-04 | CISA demo data, metrics, labeled dataset, baselines and evaluation runner, demo, Groq call pacing, CISA runner, per-technique analysis, results, documentation |
-
-Ownership in `docs/interfaces.md` (59 module rows): P1 26 rows (config, LLM factory and provider-error helpers, state, graph and routers, Question node, run, CLI, message printer, shared agent helpers, refusal, no_results), P2 17 rows (Extractor, Mapper (taken over from P1), Advisor, Follow-up, STIX loader, index build, retrievers, ATT&CK data fetch, IOC tool, recall@k, LLM judge), P3 5 rows (ATT&CK index, ID validation, quote check, Validator, planted errors), P4 10 rows (dataset, metrics, baselines, evaluation runner, CISA runner, shard merge, per-technique analysis, call budget, CISA inputs, demo), and 1 row (the prompt files) owned by each agent's owner.
-
-P4 (Mouaz Amoud): five CISA demo excerpts with truth files (`data/cisa/`), demo inputs (`data/demo/`), `eval/build_dataset.py`, `eval/metrics.py`, `eval/baselines.py`, `eval/run_eval.py`, `eval/run_cisa.py`, `eval/per_technique.py`, `eval/llm_budget.py` (Groq request counting and pacing), `eval/cisa.py`, `demo/run_demo.py`, their offline tests, all evaluation runs in `eval/results/`, `docs/rubric_map.md`, `docs/video_script.md`, `README.md`, and sections 1, 10 and 12.
-
-P3 items completed by P4 after P3 finished: the planted-error evaluation was run for the first time (`eval/results/planted_errors_20261204-091214-260573.json`, the Validator catch rate in section 10); a 2-line change in `eval/planted_errors.py` `evaluate_cases` records a provider exception on one case (a Groq `400 tool_use_failed` crashed the first run) as that case's execution error, which the script already excludes from its rates, with the new test `tests/test_planted_errors_provider_errors.py`. P3's code, tests and report sections 4, 5 (custom tools) and 6 were otherwise complete; no other P3 file was changed.
+Groq requests recorded in the cited result files: 354 (merged eval 284, CISA 11, LLM judge 59); total development usage across the team was higher. All on Groq's free tier, so the cost was $0.
 
 ### 11. Setup and reproducibility
 
@@ -459,3 +443,22 @@ Fresh-clone check (2026-12-05): a new clone set up by following only `README.md`
 Models and cost: the chat model is `openai/gpt-oss-20b` on Groq with reasoning effort `low` and structured output in strict JSON schema mode, chosen by `scripts/smoke_test_models.py` (42 API calls). Development used Groq's free tier, whose limit of 8,000 tokens per minute shaped several decisions: trimmed tool output, a response cache in `llm_cache/` (`LLM_CACHE=1`), and retries that honor Groq's Retry-After header (`LLM_BACKOFF_ATTEMPTS`, `LLM_BACKOFF_MAX_WAIT`). Embeddings run locally with `BAAI/bge-small-en-v1.5`, so retrieval has no API cost. No paid API was used: Groq's free tier for chat and local bge-small embeddings, so the total cost was $0.
 
 Attribution: the knowledge base is MITRE ATT&CK Enterprise, STIX 2.1 release 20.1 (`enterprise-attack-20.1.json` from github.com/mitre-attack/attack-stix-data), © 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation. (Source: attack.mitre.org/resources/legal-and-branding/terms-of-use/.) Main libraries, pinned in `requirements.txt`: LangGraph 1.2.22, LangChain 1.5.1 (core 1.8.3, langchain-groq 1.2.1, langchain-community 0.4.2, langchain-huggingface 1.2.3), sentence-transformers 6.3.0, transformers 5.23.0, ChromaDB 1.5.9, Pydantic 2.14.3, tenacity 9.2.1, python-dotenv 1.2.4, SQLAlchemy 2.1.9 and pytest 9.2.0. The course repository's LangChain and LangGraph examples were used as references. AI coding assistants were used during development, and all code was reviewed, tested and committed by the team members.
+
+### 12. Team contributions
+
+From `git shortlog -sn main` and `git log` on `main` (2026-12-05) and the ownership column of `docs/interfaces.md`. Roles: P1 Johnny Eskandar, P2 Charbel Jello, P3 Omar Chahoud, P4 Mouaz Amoud.
+
+Commits by author (git author name as recorded; squash-merged PRs count as one commit each):
+
+| Member (git author) | Commits | Dates | Areas (from the commit subjects) |
+|---|---|---|---|
+| P1 Johnny Eskandar (johnnyskandar) | 37 | 2026-11-18 to 12-04 | project skeleton, repo tooling and dependencies, ATT&CK data pipeline, RAG index, agent helpers, model selection, spec deviations; error paths, refusal intent rules, Validator no-verdict fix, LLM cache keys; Streamlit chat app and question node; eval offset, Validator metrics and shard merge, demo options; README, report notes and video script |
+| P2 Charbel Jello | 13 | 2026-12-01 to 12-05 | Extractor and IOC tool, Mapper, Advisor, Follow-up, error paths, backoff, recall@k, report drafts for sections 2 to 11, structured-step tool-call fix, full 20-row evaluation (shards and merge), CISA and planted-error reruns, LLM-judge evaluation, fresh-clone README test |
+| P3 Omar Chahoud (Omar) | 4 | 2026-12-03 | offline ATT&CK verification tools, Validator, planted-error evaluation, report sections and interfaces |
+| P4 Mouaz Amoud | 11 (merged PRs #1 to #11) | 2026-12-04 | CISA demo data, metrics, labeled dataset, baselines and evaluation runner, demo, Groq call pacing, CISA runner, per-technique analysis, results, documentation |
+
+Ownership in `docs/interfaces.md` (59 module rows): P1 26 rows (config, LLM factory and provider-error helpers, state, graph and routers, Question node, run, CLI, message printer, shared agent helpers, refusal, no_results), P2 17 rows (Extractor, Mapper (taken over from P1), Advisor, Follow-up, STIX loader, index build, retrievers, ATT&CK data fetch, IOC tool, recall@k, LLM judge), P3 5 rows (ATT&CK index, ID validation, quote check, Validator, planted errors), P4 10 rows (dataset, metrics, baselines, evaluation runner, CISA runner, shard merge, per-technique analysis, call budget, CISA inputs, demo), and 1 row (the prompt files) owned by each agent's owner.
+
+P4 (Mouaz Amoud): five CISA demo excerpts with truth files (`data/cisa/`), demo inputs (`data/demo/`), `eval/build_dataset.py`, `eval/metrics.py`, `eval/baselines.py`, `eval/run_eval.py`, `eval/run_cisa.py`, `eval/per_technique.py`, `eval/llm_budget.py` (Groq request counting and pacing), `eval/cisa.py`, `demo/run_demo.py`, their offline tests, all evaluation runs in `eval/results/`, `docs/rubric_map.md`, `docs/video_script.md`, `README.md`, and sections 1, 10 and 12.
+
+P3 items completed by P4 after P3 finished: the planted-error evaluation was run for the first time (`eval/results/archive/planted_errors_20261204-091214-260573.json`, the earlier Validator catch rate in section 10); a 2-line change in `eval/planted_errors.py` `evaluate_cases` records a provider exception on one case (a Groq `400 tool_use_failed` crashed the first run) as that case's execution error, which the script already excludes from its rates, with the new test `tests/test_planted_errors_provider_errors.py`. P3's code, tests and report sections 4, 5 (custom tools) and 6 were otherwise complete; no other P3 file was changed.
